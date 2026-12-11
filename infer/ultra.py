@@ -18,6 +18,8 @@ whenever a graph is in use).
 from contextlib import contextmanager
 import os
 
+__version__ = "1.0.0"
+
 # Switch -> value used when the user has not set it.
 OFFLINE_DEFAULTS = {
     "RVC_RUST_ACCEL": "1",               # Rust kernels for index mixing and split points

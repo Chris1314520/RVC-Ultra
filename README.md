@@ -9,9 +9,10 @@
 [![base](https://img.shields.io/badge/based_on-RVC_WebUI_2026--07--23-8b7bff?style=for-the-badge&labelColor=0b0a1a)](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI/commit/4338f12c3c)
 [![long](https://img.shields.io/badge/vs_official_default-×5.25-38f0ff?style=for-the-badge&labelColor=0b0a1a)](docs/ultra/BENCHMARK.md)
 [![quality](https://img.shields.io/badge/output-same_as_official-ff4fd8?style=for-the-badge&labelColor=0b0a1a)](docs/ultra/BENCHMARK.md#音质--quality)
+[![release](https://img.shields.io/github/v/release/Chris1314520/RVC-Ultra?style=for-the-badge&labelColor=0b0a1a&color=8b7bff)](https://github.com/Chris1314520/RVC-Ultra/releases)
 [![license](https://img.shields.io/badge/license-MIT-ecebff?style=for-the-badge&labelColor=0b0a1a)](LICENSE)
 
-[中文](#中文) · [English](#english) · [提升单 / Benchmark](docs/ultra/BENCHMARK.md) · [原版 RVC 说明](README.RVC.md)
+[中文](#中文) · [English](#english) · [提升单 / Benchmark](docs/ultra/BENCHMARK.md) · [更新记录 / Changelog](CHANGELOG.md) · [原版 RVC 说明](README.RVC.md)
 
 </div>
 
@@ -76,6 +77,8 @@ RVC-Ultra 是官方 RVC WebUI（2026-07-23 版）的推理内核改版。训练�
 3. 想和官方对比：设置环境变量 `RVC_ULTRA=0` 就会关掉全部加速，行为和官方一致；`RVC_ULTRA_CUDA_GRAPH=1` 只保留官方的 CUDA Graph。
 4. 可选：装了 Rust 的话运行 `python native/build.py` 重新编译那个小库；仓库已附带编译好的 Windows 版。
 
+**已经装了官方 RVC（2026-07-23 版）？** 到 [Releases](https://github.com/Chris1314520/RVC-Ultra/releases) 下载 `RVC-Ultra-<版本>-overlay.zip`，解压后覆盖到 RVC 文件夹里即可。覆盖前先备份；其他版本的官方 RVC 不要直接覆盖。
+
 Ultra 的加速**只作用于离线转换**。训练、预处理和实时变声窗口完全按官方方式运行。每个开关都能单独用环境变量覆盖，见 [`infer/ultra.py`](infer/ultra.py)。
 
 ### 在你自己的电脑上测
@@ -121,6 +124,8 @@ Against **official with CUDA Graph off** (kernel vs kernel): 60 s clips **×1.30
 2. Run `go-webui.bat` (or `python webui.py`) and convert as usual. Ultra is on by default.
 3. `RVC_ULTRA=0` turns every Ultra switch off, for an apples-to-apples comparison; `RVC_ULTRA_CUDA_GRAPH=1` keeps only official CUDA Graph replay.
 4. Optional: `python native/build.py` rebuilds the Rust library (a Windows build is included).
+
+**Already running official RVC 2026-07-23?** Download `RVC-Ultra-<version>-overlay.zip` from [Releases](https://github.com/Chris1314520/RVC-Ultra/releases) and extract it over your RVC folder (back it up first). Do not overlay other official versions.
 
 Speedups apply to offline conversion only; training, preprocessing and the realtime window behave exactly like official RVC. Each switch can be overridden with its environment variable, see [`infer/ultra.py`](infer/ultra.py).
 
