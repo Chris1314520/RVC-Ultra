@@ -1,0 +1,13 @@
+{
+ "_about": {
+  "what": "Measurements taken inside RVC Studio (the desktop dubbing workbench built on RVC-Ultra). These depend on the workbench, not only on this kernel.",
+  "gpu": "NVIDIA GeForce RTX 5060 Laptop GPU (8 GB)",
+  "units": "seconds"
+ },
+ "m4a_batch_10_short": {
+  "note": "10 short clips exported as M4A; encoding of clip N overlaps conversion of clip N+1 (workbench 1.11.3). 6 interleaved pairs, 6/6 faster.",
+  "before": 5.13,
+  "after": 3.79,
+  "median_ratio": 1.364
+ }
+}

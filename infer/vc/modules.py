@@ -16,6 +16,7 @@ from infer.module.models import (
     SynthesizerTrnMs768NSFsid_nono,
 )
 from infer.vc.pipeline import Pipeline
+from infer import ultra
 from infer.vc.utils import *
 from i18n.i18n import I18nAuto
 from tools.progress import batch_status, should_report
@@ -145,6 +146,7 @@ class VC:
             self.net_g = self.net_g.float()
 
         self.pipeline = Pipeline(self.tgt_sr, self.config)
+        ultra.prepare(self.net_g, self.pipeline, self.config.device)
         n_spk = self.cpt["config"][-3]
         index = {"value": get_index_path_from_model(sid), "__type__": "update"}
         logger.info("%s: %s", i18n("选择索引"), index["value"])
@@ -198,23 +200,24 @@ class VC:
             else:
                 file_index = ""  # 防止小白写错，自动帮他替换掉
 
-            audio_opt = self.pipeline.pipeline(
-                self.hubert_model,
-                self.net_g,
-                sid,
-                audio,
-                times,
-                f0_up_key,
-                f0_method,
-                file_index,
-                index_rate,
-                self.if_f0,
-                self.tgt_sr,
-                resample_sr,
-                rms_mix_rate,
-                self.version,
-                protect,
-            )
+            with ultra.offline():
+                audio_opt = self.pipeline.pipeline(
+                    self.hubert_model,
+                    self.net_g,
+                    sid,
+                    audio,
+                    times,
+                    f0_up_key,
+                    f0_method,
+                    file_index,
+                    index_rate,
+                    self.if_f0,
+                    self.tgt_sr,
+                    resample_sr,
+                    rms_mix_rate,
+                    self.version,
+                    protect,
+                )
             if self.tgt_sr != resample_sr >= 16000:
                 tgt_sr = resample_sr
             else:

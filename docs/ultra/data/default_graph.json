@@ -1,0 +1,87 @@
+{
+ "_about": {
+  "what": "One WebUI-style process converting 4 takes of different lengths in a row (5 s, 60 s, 5 s, 60 s), timed per file. Official RVC at its defaults (CUDA Graph on, as auto-detected), official RVC with RVC_CUDA_GRAPH=0, and RVC-Ultra. Each row is a separate fresh process; the first file also pays first-use warm-up.",
+  "gpu": "NVIDIA GeForce RTX 5060 Laptop GPU (8 GB)",
+  "date": "2026-12-11",
+  "files": [
+   "01-short.wav 5.0 s",
+   "02-long.wav 60.0 s",
+   "03-short.wav 5.1 s",
+   "04-long.wav 60.1 s"
+  ],
+  "units": "seconds per file",
+  "also": "A 7-file run (2.25 s, then 3 x 5 s and 3 x 60 s of different lengths) with official defaults stopped with torch.OutOfMemoryError: 10.97 GiB held in CUDA Graph pools on an 8 GB card."
+ },
+ "official_default": [
+  [
+   6.125,
+   6.944
+  ],
+  [
+   3.955,
+   6.641,
+   1.397
+  ],
+  [
+   3.903,
+   6.867,
+   1.293,
+   265.792
+  ],
+  [
+   3.769,
+   6.738,
+   1.259,
+   273.389
+  ]
+ ],
+ "official_eager": [
+  [
+   2.526,
+   1.748,
+   0.396,
+   1.721
+  ],
+  [
+   2.451,
+   1.648,
+   0.285,
+   1.576
+  ]
+ ],
+ "ultra": [
+  [
+   2.401,
+   1.319,
+   0.347,
+   1.4
+  ],
+  [
+   2.577,
+   1.27,
+   0.204,
+   1.446
+  ]
+ ],
+ "webui_session_5s_60s": {
+  "note": "tools/ultra_bench.py, fresh process per run, 1 warm-up pair then 2 pairs ABBA; convert 01-short (5 s) then 02-long (60 s). off = official defaults (RVC_ULTRA=0, CUDA Graph auto).",
+  "convert_off": [
+   10.693,
+   11.072
+  ],
+  "convert_on": [
+   3.662,
+   3.663
+  ],
+  "with_start_off": [
+   18.605,
+   19.111
+  ],
+  "with_start_on": [
+   11.742,
+   11.478
+  ],
+  "logmel_on_vs_off_db": 1.477,
+  "logmel_off_vs_off_db": 1.476
+ }
+}

@@ -8,7 +8,7 @@ import torch.nn.functional as F
 from librosa.util import normalize, pad_center, tiny
 from scipy.signal import get_window
 
-from tools.cuda_graph import run_cuda_graph
+from tools.cuda_graph import cuda_graph_enabled, run_cuda_graph
 
 import logging
 
@@ -481,6 +481,17 @@ class MelSpectrogram(torch.nn.Module):
         return log_mel_spec
 
 
+def _pack_peak_windows(salience):
+    """Return the original FP16 peak index and its nine centered bin values."""
+    # torch.argmax chooses the first index on ties, like NumPy on finite scores.
+    starts = salience.argmax(dim=1, keepdim=True)
+    offsets = torch.arange(9, device=salience.device)
+    windows = F.pad(salience, (4, 4)).gather(1, starts + offsets)
+    # Every integer 0..359 is represented exactly in binary16. Both fields
+    # travel in one contiguous packet and one device-to-host transfer.
+    return torch.cat((starts.to(salience.dtype), windows), dim=1)
+
+
 class RMVPE:
     def __init__(self, model_path, is_half, device=None):
         self.resample_kernel = {}
@@ -506,6 +517,10 @@ class RMVPE:
             is_half = False
         self.is_half = is_half
         self.device = device
+        self.rmvpe_accel_mode = "off"
+        self.rmvpe_fixed_stats = 0
+        self.rmvpe_tiled_stats = 0
+        self.rmvpe_compact_decode_frames = 0
         self.mel_extractor = MelSpectrogram(
             is_half, 128, 16000, 1024, 160, None, 30, 8000
         ).to(device)
@@ -535,6 +550,24 @@ class RMVPE:
             self.model = get_default_model()
 
             self.model = self.model.to(device)
+            accel_mode = os.environ.get("RVC_RMVPE_ACCEL")
+            if (accel_mode in {"plain_native", "tiled_native"} and is_half
+                    and str(device).startswith("cuda") and not cuda_graph_enabled(device)):
+                try:
+                    from infer.rmvpe_native_stats import install_fixed_stats
+                    self.rmvpe_fixed_stats = install_fixed_stats(self.model)
+                    if self.rmvpe_fixed_stats:
+                        self.rmvpe_accel_mode = "plain_native"
+                except (ImportError, AttributeError, ValueError, RuntimeError) as error:
+                    logger.warning("RMVPE native-stat optimization disabled: %s", error)
+                if self.rmvpe_fixed_stats and accel_mode == "tiled_native":
+                    try:
+                        from infer.rmvpe_native_stats import install_tiled_stats
+                        self.rmvpe_tiled_stats = install_tiled_stats(self.model)
+                        if self.rmvpe_tiled_stats:
+                            self.rmvpe_accel_mode = "tiled_native"
+                    except (ImportError, AttributeError, ValueError, RuntimeError) as error:
+                        logger.warning("RMVPE tiled BatchNorm disabled: %s", error)
         cents_mapping = 20 * np.arange(360) + 1997.3794084376191
         self.cents_mapping = np.pad(cents_mapping, (4, 4))  # 368
 
@@ -577,11 +610,39 @@ class RMVPE:
         )
 
     def decode(self, hidden, thred=0.03):
-        cents_pred = self.to_local_average_cents(hidden, thred=thred)
+        return self._cents_to_f0(self.to_local_average_cents(hidden, thred=thred))
+
+    @staticmethod
+    def _cents_to_f0(cents_pred):
         f0 = 10 * (2 ** (cents_pred / 1200))
         f0[f0 == 10] = 0
-        # f0 = np.array([10 * (2 ** (cent_pred / 1200)) if cent_pred else 0 for cent_pred in cents_pred])
         return f0
+
+    def _decode_peak_windows(self, packet, thred):
+        # NaN/Inf are not model scores. Keep the original exceptional-case
+        # behavior without depending on CPU/CUDA reduction NaN handling.
+        if not np.isfinite(packet).all():
+            return None
+        starts = packet[:, 0].astype(np.intp)
+        bins = starts[:, None] + np.arange(9)
+        window = np.ascontiguousarray(packet[:, 1:], dtype=np.float32)
+        # Padding was zero, so even a pathological all-negative row has
+        # padded maximum zero. The original code takes the threshold on it.
+        maximum = np.maximum(window[:, 4], 0)
+        return self._cents_to_f0(self._window_to_cents(window, bins, maximum, thred))
+
+    def _try_compact_decode(self, hidden, thred):
+        if (os.environ.get("RVC_RMVPE_COMPACT_DECODE") != "1" or not self.is_half
+                or not torch.is_tensor(hidden) or not hidden.is_cuda
+                or hidden.dtype != torch.float16 or hidden.ndim != 3
+                or hidden.shape[0] != 1 or hidden.shape[2] != 360
+                or hidden.shape[1] < 2048):
+            return None
+        try:
+            packet = _pack_peak_windows(hidden.squeeze(0)).cpu().numpy()
+        except torch.OutOfMemoryError:
+            return None
+        return self._decode_peak_windows(packet, thred)
 
     def infer_from_audio(self, audio, thred=0.03):
         # torch.cuda.synchronize()
@@ -594,6 +655,11 @@ class RMVPE:
         # torch.cuda.synchronize()
         # t2 = ttime()
         # print(234234,hidden.device.type)
+        self.rmvpe_compact_decode_frames = 0
+        compact_f0 = self._try_compact_decode(hidden, thred)
+        if compact_f0 is not None:
+            self.rmvpe_compact_decode_frames = len(compact_f0)
+            return compact_f0
         if "privateuseone" not in str(self.device):
             hidden = hidden.squeeze(0).cpu().numpy()
         else:
@@ -608,30 +674,23 @@ class RMVPE:
         return f0
 
     def to_local_average_cents(self, salience, thred=0.05):
-        # t0 = ttime()
-        center = np.argmax(salience, axis=1)  # 帧长#index
-        salience = np.pad(salience, ((0, 0), (4, 4)))  # 帧长,368
-        # t1 = ttime()
-        center += 4
-        todo_salience = []
-        todo_cents_mapping = []
-        starts = center - 4
-        ends = center + 5
-        for idx in range(salience.shape[0]):
-            todo_salience.append(salience[:, starts[idx] : ends[idx]][idx])
-            todo_cents_mapping.append(self.cents_mapping[starts[idx] : ends[idx]])
-        # t2 = ttime()
-        todo_salience = np.array(todo_salience)  # 帧长，9
-        todo_cents_mapping = np.array(todo_cents_mapping)  # 帧长，9
-        product_sum = np.sum(todo_salience * todo_cents_mapping, 1)
-        weight_sum = np.sum(todo_salience, 1)  # 帧长
-        devided = product_sum / weight_sum  # 帧长
-        # t3 = ttime()
-        maxx = np.max(salience, axis=1)  # 帧长
-        devided[maxx <= thred] = 0
-        # t4 = ttime()
-        # print("decode:%s\t%s\t%s\t%s" % (t1 - t0, t2 - t1, t3 - t2, t4 - t3))
-        return devided
+        # Gather each nine-bin window at once; preserve padding, argmax ties,
+        # the order/dtype of both sums, and the original threshold.
+        starts = np.argmax(salience, axis=1)
+        padded = np.pad(salience, ((0, 0), (4, 4)))
+        bins = starts[:, None] + np.arange(9)
+        window = padded[np.arange(starts.size)[:, None], bins]
+        return self._window_to_cents(window, bins, np.max(padded, axis=1), thred)
+
+    def _window_to_cents(self, window, bins, maximum, thred):
+        numerator = np.sum(window * self.cents_mapping[bins], axis=1)
+        divisor = np.sum(window, axis=1)
+        # A silent row has a zero numerator and divisor. Compute only where
+        # the original result would survive the threshold.
+        muted = maximum <= thred
+        result = np.zeros_like(numerator)
+        np.divide(numerator, divisor, out=result, where=~muted)
+        return result
 
 
 if __name__ == "__main__":

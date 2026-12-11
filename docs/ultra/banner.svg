@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#07070f"/>
+      <stop offset="0.55" stop-color="#0d0b24"/>
+      <stop offset="1" stop-color="#170a2a"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#38f0ff"/>
+      <stop offset="0.5" stop-color="#8b7bff"/>
+      <stop offset="1" stop-color="#ff4fd8"/>
+    </linearGradient>
+    <linearGradient id="fade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#38f0ff" stop-opacity="0"/>
+      <stop offset="0.25" stop-color="#38f0ff" stop-opacity="0.9"/>
+      <stop offset="0.75" stop-color="#ff4fd8" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#ff4fd8" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#8b7bff" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#8b7bff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="blur" x="-20%" y="-60%" width="140%" height="220%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#ffffff" stroke-opacity="0.045" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1280" height="400" fill="url(#bg)"/>
+  <rect width="1280" height="400" fill="url(#grid)"/>
+  <ellipse cx="640" cy="205" rx="520" ry="170" fill="url(#glow)"/>
+
+  <!-- waveform: official (thin, grey) and Ultra (bright) -->
+  <path d="M0 300 C 80 300, 110 262, 160 262 S 240 330, 300 318 S 380 250, 440 268 S 540 336, 600 306 S 690 248, 760 276 S 860 334, 920 300 S 1010 258, 1080 282 S 1200 312, 1280 296"
+        fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="2"/>
+  <path d="M0 296 C 70 296, 100 238, 150 244 S 230 340, 290 322 S 370 226, 430 248 S 530 350, 590 312 S 680 224, 750 258 S 850 352, 910 306 S 1000 236, 1070 270 S 1190 318, 1280 292"
+        fill="none" stroke="url(#fade)" stroke-width="10" filter="url(#blur)" opacity="0.75"/>
+  <path d="M0 296 C 70 296, 100 238, 150 244 S 230 340, 290 322 S 370 226, 430 248 S 530 350, 590 312 S 680 224, 750 258 S 850 352, 910 306 S 1000 236, 1070 270 S 1190 318, 1280 292"
+        fill="none" stroke="url(#fade)" stroke-width="2.5"/>
+
+  <!-- speed streaks -->
+  <g stroke="url(#ink)" stroke-linecap="round" opacity="0.55">
+    <line x1="168" y1="120" x2="268" y2="120" stroke-width="3"/>
+    <line x1="140" y1="146" x2="290" y2="146" stroke-width="2"/>
+    <line x1="196" y1="172" x2="262" y2="172" stroke-width="3"/>
+  </g>
+
+  <text x="640" y="172" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif"
+        font-size="104" font-weight="800" letter-spacing="-2" fill="url(#ink)">RVC-Ultra</text>
+  <text x="640" y="214" text-anchor="middle" font-family="Segoe UI, Microsoft YaHei, Helvetica, Arial, sans-serif"
+        font-size="25" font-weight="500" fill="#d9d6ff" fill-opacity="0.92">Faster RVC voice conversion · same model, same sound</text>
+  <text x="640" y="248" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif"
+        font-size="19" fill="#a9a3d9" fill-opacity="0.85">更快的 RVC 推理内核 · 同样的模型，同样的声音</text>
+
+  <g font-family="Consolas, JetBrains Mono, monospace" font-size="15" fill="#8f89c4">
+    <text x="40" y="376">RVC WebUI 2026-07-23 based</text>
+    <text x="1240" y="376" text-anchor="end">MIT · unofficial</text>
+  </g>
+</svg>

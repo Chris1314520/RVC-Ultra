@@ -1,5 +1,6 @@
 import copy
 import math
+import os
 from typing import Optional
 
 import numpy as np
@@ -189,6 +190,8 @@ class MultiHeadAttention(nn.Module):
         self.proximal_bias = proximal_bias
         self.proximal_init = proximal_init
         self.attn = None
+        self.offline_dense_relative_logits_views = 0
+        self.offline_dense_relative_values_packs = 0
 
         self.k_channels = channels // n_heads
         self.conv_q = nn.Conv1d(channels, channels, 1)
@@ -243,6 +246,13 @@ class MultiHeadAttention(nn.Module):
         key = key.view(b, self.n_heads, self.k_channels, t_s).transpose(2, 3)
         value = value.view(b, self.n_heads, self.k_channels, t_s).transpose(2, 3)
 
+        relative_layout = "0"
+        if not torch.jit.is_scripting():
+            if (self.window_size is not None and b > 0 and t_s == t_t and t_s >= 1024
+                    and not self.training and not torch.is_grad_enabled()
+                    and not torch.jit.is_tracing() and query.device.type in ("cpu", "cuda")
+                    and os.environ.get("RVC_CUDA_GRAPH") != "1"):
+                relative_layout = os.environ.get("RVC_SYNTH_DENSE_REL_LAYOUT", "0")
         scores = torch.matmul(query / math.sqrt(self.k_channels), key.transpose(-2, -1))
         if self.window_size is not None:
             assert (
@@ -252,8 +262,12 @@ class MultiHeadAttention(nn.Module):
             rel_logits = self._matmul_with_relative_keys(
                 query / math.sqrt(self.k_channels), key_relative_embeddings
             )
-            scores_local = self._relative_position_to_absolute_position(rel_logits)
-            scores = scores + scores_local
+            if relative_layout in ("1", "keys") and rel_logits.is_contiguous():
+                scores.add_(self._relative_position_to_absolute_view(rel_logits))
+                self.offline_dense_relative_logits_views += 1
+            else:
+                scores_local = self._relative_position_to_absolute_position(rel_logits)
+                scores = scores + scores_local
         if self.proximal_bias:
             assert t_s == t_t, "Proximal bias is only available for self-attention."
             scores = scores + self._attention_bias_proximal(t_s).to(
@@ -275,7 +289,11 @@ class MultiHeadAttention(nn.Module):
         p_attn = self.drop(p_attn)
         output = torch.matmul(p_attn, value)
         if self.window_size is not None:
-            relative_weights = self._absolute_position_to_relative_position(p_attn)
+            if relative_layout in ("1", "values"):
+                relative_weights = self._absolute_position_to_relative_packed(p_attn)
+                self.offline_dense_relative_values_packs += 1
+            else:
+                relative_weights = self._absolute_position_to_relative_position(p_attn)
             value_relative_embeddings = self._get_relative_embeddings(
                 self.emb_rel_v, t_s
             )
@@ -323,6 +341,31 @@ class MultiHeadAttention(nn.Module):
             :, slice_start_position:slice_end_position
         ]
         return used_relative_embeddings
+
+    def _relative_position_to_absolute_view(self, x):
+        # Old padded indexing selects relative column j-i+length-1 in row i.
+        # Subtract the column stride from the row stride to get this directly.
+        batch, heads, length, _ = x.size()
+        return x.as_strided(
+            (batch, heads, length, length),
+            (x.stride(0), x.stride(1), x.stride(2) - 1, 1),
+            x.storage_offset() + length - 1,
+        )
+
+    def _absolute_position_to_relative_packed(self, x):
+        # Reproduce the old relative GEMM operand with identical shape,
+        # row stride 2*length and one-element storage offset. Relative
+        # row i receives the absolute row starting at storage column length-i.
+        # Rows of the copy are length elements separated by a 2*length-1 stride,
+        # so the view has no overlapping writes.
+        batch, heads, length, _ = x.size()
+        storage = x.new_zeros((batch, heads, length, 2 * length))
+        storage.as_strided(
+            (batch, heads, length, length),
+            (storage.stride(0), storage.stride(1), storage.stride(2) - 1, 1),
+            length,
+        ).copy_(x)
+        return storage[:, :, :, 1:]
 
     def _relative_position_to_absolute_position(self, x):
         """

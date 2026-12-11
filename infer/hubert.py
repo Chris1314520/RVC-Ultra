@@ -1,12 +1,14 @@
 import logging
+import os
 from functools import lru_cache
 from pathlib import Path
 
 import torch
 from torch import nn
-from transformers import AutoFeatureExtractor, HubertModel
+from transformers import AutoFeatureExtractor, HubertModel, __version__ as transformers_version
+from transformers.models.hubert.modeling_hubert import HubertEncoder
 
-from tools.cuda_graph import run_cuda_graph
+from tools.cuda_graph import cuda_graph_enabled, run_cuda_graph
 
 
 logger = logging.getLogger(__name__)
@@ -65,7 +67,25 @@ def hubert_audio_requires_normalization():
     return bool(feature_extractor.do_normalize)
 
 
-def extract_hubert_features(model, source, version, padding_mask=None):
+def _extract_v1_prefix(model, source):
+    """Match the first 9 evaluation layers of the standard Transformers 4.49.0 HuBERT."""
+    features = model.feature_extractor(source).transpose(1, 2)
+    hidden = model.feature_projection(features)
+    hidden = model._mask_hidden_states(hidden, mask_time_indices=None)
+    encoder = model.encoder
+    hidden = hidden + encoder.pos_conv_embed(hidden)
+    hidden = encoder.dropout(encoder.layer_norm(hidden))
+    for layer in encoder.layers[:9]:
+        # Installed encoder also consumes this LayerDrop draw in eval.
+        torch.rand([])
+        hidden = layer(hidden, attention_mask=None, output_attentions=False)[0]
+    for _ in range(len(encoder.layers) - 9):
+        # Keep RNG position identical to the full encoder before downstream use.
+        torch.rand([])
+    return model.final_proj(hidden)
+
+
+def extract_hubert_features(model, source, version, padding_mask=None, *, offline=False):
     """Return the RVC v1 (256-D) or v2 (768-D) HuBERT representation.
 
     Transformers hidden_states[N] is numerically equivalent to the source checkpoint's
@@ -81,6 +101,20 @@ def extract_hubert_features(model, source, version, padding_mask=None):
 
     if version == "v1":
         if attention_mask is None:
+            if (
+                offline and padding_mask is None
+                and os.environ.get("RVC_HUBERT_V1_PREFIX") == "1"
+                and transformers_version == "4.49.0"
+                and type(model) is HubertModelWithFinalProj
+                and type(model.encoder) is HubertEncoder
+                and len(model.encoder.layers) == 12
+                and not model.config.output_attentions
+                and not model.training and not model.encoder.training
+                and not torch.is_grad_enabled()
+                and source.is_cuda and not cuda_graph_enabled(source.device)
+            ):
+                return _extract_v1_prefix(model, source)
+
             def forward(input_values):
                 outputs = model(
                     input_values=input_values,

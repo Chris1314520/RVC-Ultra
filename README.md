@@ -1,232 +1,135 @@
 <div align="center">
 
-<h1>Retrieval-based-Voice-Conversion-WebUI</h1>
-简单易用的 语音音色转换/变声器 框架<br><br>
+<img src="docs/ultra/banner.svg" alt="RVC-Ultra" width="100%">
 
-[![madewithlove](https://img.shields.io/badge/made_with-%E2%9D%A4-red?style=for-the-badge&labelColor=orange
-)](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI)
+**Faster inference for [RVC WebUI](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI). Same voices, same sound, no retraining.**
 
-<img src="https://counter.seku.su/cmoe?name=rvc&theme=r34" /><br>
+**更快的 RVC 推理内核：模型不用重练，声音和官方一样。**
 
-[![Licence](https://img.shields.io/badge/LICENSE-MIT-green.svg?style=for-the-badge)](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI/blob/main/LICENSE)
-[![Huggingface](https://img.shields.io/badge/🤗%20-Models-yellow.svg?style=for-the-badge)](https://huggingface.co/lj1995/VoiceConversionWebUI/tree/main/)
+[![base](https://img.shields.io/badge/based_on-RVC_WebUI_2026--07--23-8b7bff?style=for-the-badge&labelColor=0b0a1a)](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI/commit/4338f12c3c)
+[![long](https://img.shields.io/badge/vs_official_default-×5.25-38f0ff?style=for-the-badge&labelColor=0b0a1a)](docs/ultra/BENCHMARK.md)
+[![quality](https://img.shields.io/badge/output-same_as_official-ff4fd8?style=for-the-badge&labelColor=0b0a1a)](docs/ultra/BENCHMARK.md#音质--quality)
+[![license](https://img.shields.io/badge/license-MIT-ecebff?style=for-the-badge&labelColor=0b0a1a)](LICENSE)
 
-
-[**更新日志**](./docs/cn/Changelog_CN.md) | [**常见问题解答**](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI/wiki/%E5%B8%B8%E8%A7%81%E9%97%AE%E9%A2%98%E8%A7%A3%E7%AD%94) | [**AutoDL·5毛钱训练AI歌手**](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI/wiki/Autodl%E8%AE%AD%E7%BB%83RVC%C2%B7AI%E6%AD%8C%E6%89%8B%E6%95%99%E7%A8%8B) | [**对照实验记录**](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI/wiki/%E5%AF%B9%E7%85%A7%E5%AE%9E%E9%AA%8C%C2%B7%E5%AE%9E%E9%AA%8C%E8%AE%B0%E5%BD%95) | [**在线演示**](https://modelscope.cn/studios/FlowerCry/RVCv2demo)
-
-[**English**](./docs/en/README.en.md) | [**中文简体**](./README.md) | [**日本語**](./docs/jp/README.ja.md) | [**한국어**](./docs/kr/README.ko.md) ([**韓國語**](./docs/kr/README.ko.han.md)) | [**Français**](./docs/fr/README.fr.md) | [**Türkçe**](./docs/tr/README.tr.md) | [**Português**](./docs/pt/README.pt.md)
+[中文](#中文) · [English](#english) · [提升单 / Benchmark](docs/ultra/BENCHMARK.md) · [原版 RVC 说明](README.RVC.md)
 
 </div>
 
-> 底模使用接近50小时的开源高质量VCTK训练集训练，无版权方面的顾虑，请大家放心使用
+> [!NOTE]
+> RVC-Ultra is an **unofficial** fork, not affiliated with the RVC Project. All credit for RVC itself goes to its authors; see [LICENSE](LICENSE).
+>
+> RVC-Ultra 是**非官方**分支，与 RVC Project 无关。RVC 本身的一切归原作者，见 [LICENSE](LICENSE)。
 
-> 请期待RVCv3的底模，参数更大，数据更大，效果更好，基本持平的推理速度，需要训练数据量更少。
+<div align="center">
+<img src="docs/ultra/speedup-overview.png" width="92%">
+</div>
 
-<table>
-   <tr>
-		<td align="center">训练推理界面</td>
-		<td align="center">实时变声界面</td>
-	</tr>
-  <tr>
-		<td align="center"><img src="https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI/assets/129054828/092e5c12-0d49-4168-a590-0b0ef6a4f630"></td>
-    <td align="center"><img src="https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI/assets/129054828/730b4114-8805-44a1-ab1a-04668f3c30a6"></td>
-	</tr>
-	<tr>
-		<td align="center">go-webui.bat</td>
-		<td align="center">go-realtime_gui.bat</td>
-	</tr>
-  <tr>
-    <td align="center">可以自由选择想要执行的操作。</td>
-		<td align="center">我们已经实现端到端170ms延迟。如使用ASIO输入输出设备，已能实现端到端90ms延迟，但非常依赖硬件驱动支持。</td>
-	</tr>
-</table>
+---
 
-## 简介
-本仓库具有以下特点
-+ 使用top1检索替换输入源特征为训练集特征来杜绝音色泄漏
-+ 即便在相对较差的显卡上也能快速训练
-+ 使用少量数据进行训练也能得到较好结果(推荐至少收集10分钟低底噪语音数据)
-+ 可以通过模型融合来改变音色(借助ckpt处理选项卡中的ckpt-merge)
-+ 简单易用的网页界面
-+ 可调用pymss/MSST模型来快速分离人声和伴奏
-+ 使用最先进的[人声音高提取算法InterSpeech2023-RMVPE](#参考项目)根绝哑音问题，速度快、资源占用小
-+ A卡/I卡使用 CPU 依赖方案；Windows 可使用 DirectML，Linux 使用 CPU
+## 中文
 
-点此查看我们的[演示视频](https://www.bilibili.com/video/BV1pm4y1z7Gm/) !
+### 它是什么
 
-## 环境配置
+RVC-Ultra 是官方 RVC WebUI（2026-07-23 版）的推理内核改版。训练、界面、模型格式都没动，只把**离线转换**这条路跑得更快：
 
-本分支面向 **Python 3.12 x64**，请先进入仓库根目录。Ubuntu 推荐使用 Ubuntu 24.04 x86_64。
+| 环节 | 做了什么 |
+|---|---|
+| 内容特征（HuBERT） | v1 音色只跑它真正用到的那几层 |
+| 音高（RMVPE） | 分块计算 + 固定统计量的 BatchNorm，用紧凑显著图解码音高 |
+| 合成（生成器） | 相对位置注意力改成稠密布局 |
+| 声码器 | FP16 通道在后的卷积布局；每块只合成保留的中间部分 |
+| 显存 | 同一个文件的各块之间复用 CUDA 缓冲区 |
+| 索引混合、切分点 | 一个 220 行、零依赖的 Rust 小库（没有它会自动退回 NumPy） |
+| 反复导出 | 同一段录音再转换时复用它的音高和内容分析（只改音高、索引率时最明显） |
+| CUDA Graph | 离线转换时不用它：它每遇到新长度都要重新录制，还一直占着显存 |
 
-### Ubuntu 24.04
+### 快多少（RTX 5060 Laptop 8 GB，详见[提升单](docs/ultra/BENCHMARK.md)）
 
-```bash
-sudo apt update
-sudo apt install -y python3.12 python3.12-venv python3.12-dev ffmpeg unzip libsndfile1 libportaudio2
+**和官方默认设置比**（官方默认开 CUDA Graph，每遇到新的音频长度都要重新录制一次）：
 
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip setuptools wheel
-```
+| | 官方默认 | Ultra | |
+|---|---:|---:|---:|
+| 打开后转一段 5 秒 + 一段 60 秒 | 10.9 s | 3.7 s | **×2.97** |
+| 一段新长度的 60 秒录音 | 6.8 s | 1.3 s | **×5.25** |
+| 连续转 4 段不同长度的录音，第 4 段 | 270 s（8 GB 显存溢出到内存） | 1.4 s | — |
+| 连续转 7 段不同长度的录音 | 显存不足报错 | 正常完成 | — |
 
-### Windows
+**只比推理内核**（官方也关掉 CUDA Graph）：
 
-安装 Python 3.12 x64 后创建虚拟环境：
+| | 官方 | Ultra | 倍数 |
+|---|---:|---:|---:|
+| 60 秒音频，单条转换 | 2.11 s | 1.62 s | **×1.30** |
+| 6 条音频整批转换 | 7.68 s | 6.06 s | **×1.27** |
+| 合成环节（60 秒 / 5 秒） | 1072 / 153 ms | 657 / 57 ms | **×1.63 / ×2.70** |
+| 同一段只改音高再导出（60 秒 / 5 秒） | 1693 / 329 ms | 843 / 90 ms | **×2.01 / ×3.68** |
+| 5 秒音频，单条转换 | 0.45 s | 0.40 s | ×1.14 |
+| 启动到就绪 | 7.8 s | 8.3 s | 没有变快 |
+
+**音质**：Ultra 与官方输出的差（1.474 dB）和官方自己跑两次的差（1.473 dB）一样，听不出区别。
+
+**哪些没变快**：启动时间没有变快（时间主要花在加载 PyTorch 上）；内容特征和音高两个环节对 v2 音色也没有变快。
+
+### 怎么用
+
+1. 按[原版 RVC 说明](README.RVC.md)装好环境，下载官方的 `hubert_base.pt` 和 `rmvpe.pt`。本仓库不含任何模型、运行时或音色。
+2. 照常运行 `go-webui.bat`（或 `python webui.py`），在“模型推理”里转换即可，Ultra 默认开启。
+3. 想和官方对比：设置环境变量 `RVC_ULTRA=0` 就会关掉全部加速，行为和官方一致；`RVC_ULTRA_CUDA_GRAPH=1` 只保留官方的 CUDA Graph。
+4. 可选：装了 Rust 的话运行 `python native/build.py` 重新编译那个小库；仓库已附带编译好的 Windows 版。
+
+Ultra 的加速**只作用于离线转换**。训练、预处理和实时变声窗口完全按官方方式运行。每个开关都能单独用环境变量覆盖，见 [`infer/ultra.py`](infer/ultra.py)。
+
+### 在你自己的电脑上测
 
 ```powershell
-py -3.12 -m venv .venv
-.venv\Scripts\activate
-python -m pip install --upgrade pip setuptools wheel
+runtime\python.exe tools\ultra_bench.py --model assets\weights\你的音色.pth --input 一段.wav 另一段.wav
 ```
 
-### 按硬件选择依赖
-
-| 硬件 | 安装方式 |
-| --- | --- |
-| CPU、AMD、Intel | 使用 `requirments_cpu_py312.txt`；Windows 可使用 DirectML，Linux 使用 CPU |
-| NVIDIA RTX 50 系 | 先安装 CUDA 12.8 版 Torch，再安装 `requirments_cu128_py312.txt` |
-| NVIDIA RTX 50 系以前 | 先安装 CUDA 11.8 版 Torch，再安装 `requirments_cu118_py312.txt` |
-
-#### CPU、AMD、Intel
-
-```bash
-python -m pip install -r requirments_cpu_py312.txt
+```powershell
+runtime\python.exe tools\ultra_stages.py --model assets\weights\你的音色.pth --input 一段.wav
 ```
 
-#### NVIDIA RTX 50 系：两阶段安装
+第一个是整条转换链（每次全新进程，官方/Ultra 交替），第二个分环节计时并测“只改音高再导出”。都会打印 Ultra 与官方的输出差，以及官方自己跑两次的差作为对照。
 
-```bash
-python -m pip install torch==2.7.1+cu128 torchaudio==2.7.1+cu128 \
-  --index-url https://download.pytorch.org/whl/cu128 \
-  --extra-index-url https://pypi.org/simple
-python -m pip install -r requirments_cu128_py312.txt
-```
+---
 
-#### NVIDIA RTX 50 系以前：两阶段安装
+## English
 
-```bash
-python -m pip install torch==2.7.1+cu118 torchaudio==2.7.1+cu118 \
-  --index-url https://download.pytorch.org/whl/cu118 \
-  --extra-index-url https://pypi.org/simple
-python -m pip install -r requirments_cu118_py312.txt
-```
+### What it is
 
-检查 Torch 与 CUDA 状态：
+RVC-Ultra is the official RVC WebUI (2026-07-23) with a faster **offline inference** path. Training, the UI and the model format are untouched; existing `.pth` voices and `.index` files work as they are.
 
-```bash
-python -c "import torch; print('torch:', torch.__version__); print('cuda:', torch.version.cuda); print('cuda available:', torch.cuda.is_available())"
-```
+| Stage | Change |
+|---|---|
+| Content features (HuBERT) | v1 voices run only the layers they use |
+| Pitch (RMVPE) | tiled inference with fixed BatchNorm statistics; pitch decoded from a compact salience map |
+| Synthesizer | dense relative-attention layout |
+| Vocoder | channels-last FP16 convolutions; only the kept centre of each chunk is vocoded |
+| Memory | CUDA buffers reused across the chunks of one file |
+| Index mixing, split points | a 220-line, dependency-free Rust library (falls back to NumPy when absent) |
+| Re-exporting | a take's pitch and content analysis is reused when it is converted again |
+| CUDA Graph | not used for offline conversion: it re-captures for every new audio length and keeps each capture in GPU memory |
 
+### How much faster
 
-### 修改下载源
+Against **official defaults** (CUDA Graph on), opening the WebUI and converting a 5 s and a 60 s take takes 3.7 s instead of 10.9 s (**×2.97**); a 60 s take of a new length converts in 1.3 s instead of 6.8 s (**×5.25**); on an 8 GB card the fourth take of a new length took 270 s for official as graph captures spilled out of VRAM, and seven takes ran out of memory, while Ultra finished all of them normally.
 
-三个 `requirments_*.txt` 顶部已经包含下载源。中国大陆用户可保留默认镜像；需要使用官方源时，只替换 `--index-url` 和 `--extra-index-url`，保留包版本、CUDA 后缀和两阶段顺序。
+Against **official with CUDA Graph off** (kernel vs kernel): 60 s clips **×1.30**, a mixed batch **×1.27**, synthesis **×1.63–2.70**, re-exporting a take with a new pitch **×2.0–3.7**, 5 s clips ×1.14. Start-up time is unchanged. Output is as close to official as official is to itself (1.474 dB vs 1.473 dB log-mel distance). Full numbers, method and charts: [docs/ultra/BENCHMARK.md](docs/ultra/BENCHMARK.md).
 
-| Default mirror | Official source |
-| --- | --- |
-| `https://mirrors.pku.edu.cn/pypi/simple` | `https://pypi.org/simple` |
-| `https://mirrors.nju.edu.cn/pytorch/whl/cpu` | `https://download.pytorch.org/whl/cpu` |
-| `https://mirrors.nju.edu.cn/pytorch/whl/cu118` | `https://download.pytorch.org/whl/cu118` |
-| `https://mirrors.nju.edu.cn/pytorch/whl/cu128` | `https://download.pytorch.org/whl/cu128` |
+### Use
 
-## 模型与运行目录
+1. Set up the environment as described in [the original README](README.RVC.md) and download the official `hubert_base.pt` and `rmvpe.pt`. This repository ships no weights, runtime or voices.
+2. Run `go-webui.bat` (or `python webui.py`) and convert as usual. Ultra is on by default.
+3. `RVC_ULTRA=0` turns every Ultra switch off, for an apples-to-apples comparison; `RVC_ULTRA_CUDA_GRAPH=1` keeps only official CUDA Graph replay.
+4. Optional: `python native/build.py` rebuilds the Rust library (a Windows build is included).
 
-WebUI 会自动创建运行目录。模型请从 [Hugging Face 模型仓库](https://huggingface.co/lj1995/VoiceConversionWebUI/tree/main) 下载，并保持以下路径：
+Speedups apply to offline conversion only; training, preprocessing and the realtime window behave exactly like official RVC. Each switch can be overridden with its environment variable, see [`infer/ultra.py`](infer/ultra.py).
 
-```text
-assets/
-├── hubert_base/
-│   ├── config.json
-│   ├── preprocessor_config.json
-│   └── pytorch_model.bin
-├── rmvpe/rmvpe.pt
-├── pretrained/
-├── pretrained_v2/
-├── pymss_weights/
-├── weights/        # user RVC .pth models
-└── indices/        # user .index files
-logs/
-└── mute/           # training silence samples
+### Measure it yourself
 
-# Exact paths used by the code
-assets/hubert_base/config.json
-assets/hubert_base/preprocessor_config.json
-assets/hubert_base/pytorch_model.bin
-assets/rmvpe/rmvpe.pt
-assets/pretrained/*.pth
-assets/pretrained_v2/*.pth
-assets/pymss_weights/*
-assets/weights/*.pth
-assets/indices/*.index
-logs/mute/*
-```
+`tools/ultra_bench.py` (whole chain, fresh process per run, alternating on/off) and `tools/ultra_stages.py` (per stage, plus re-export with a new pitch). Both report how far Ultra's output is from official next to official's own run-to-run variation.
 
-### 下载模型
+---
 
-```bash
-python -m pip install --upgrade huggingface_hub
-
-# Required for inference and feature extraction
-hf download lj1995/VoiceConversionWebUI --revision main \
-  --include "hubert_base/*" --local-dir assets
-hf download lj1995/VoiceConversionWebUI rmvpe.pt --revision main \
-  --local-dir assets/rmvpe
-
-# Required for v1/v2 training
-hf download lj1995/VoiceConversionWebUI --revision main \
-  --include "pretrained/*" "pretrained_v2/*" --local-dir assets
-hf download lj1995/VoiceConversionWebUI mute.zip --revision main \
-  --local-dir .model-downloads
-python -m zipfile -e .model-downloads/mute.zip logs
-
-# Required only for pymss/MSST vocal separation
-hf download lj1995/VoiceConversionWebUI --revision main \
-  --include "pymss_weights/*" --local-dir assets
-```
-
-仅 Windows AMD/Intel DirectML 环境还需要：
-
-```bash
-hf download lj1995/VoiceConversionWebUI rmvpe.onnx --revision main \
-  --local-dir assets/rmvpe
-```
-
-### FFmpeg
-
-Ubuntu 已在前面的系统依赖命令中安装 FFmpeg。Windows 用户可把下面两个文件放到项目根目录：
-
-- [ffmpeg.exe](https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/ffmpeg.exe?download=true)
-- [ffprobe.exe](https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/ffprobe.exe?download=true)
-
-## 开始使用
-
-启动 WebUI：
-
-```bash
-python webui.py
-```
-
-无桌面的 Ubuntu 服务器：
-
-```bash
-python webui.py --noautoopen
-```
-
-默认服务监听端口为 `7865`。用户自己的 `.pth` 模型放入 `assets/weights/`，`.index` 文件放入 `assets/indices/`。
-
-## 参考项目
-+ [ContentVec](https://github.com/auspicious3000/contentvec/)
-+ [VITS](https://github.com/jaywalnut310/vits)
-+ [HIFIGAN](https://github.com/jik876/hifi-gan)
-+ [Gradio](https://github.com/gradio-app/gradio)
-+ [FFmpeg](https://github.com/FFmpeg/FFmpeg)
-+ [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui)
-+ [pymss-project/pymss](https://github.com/pymss-project/pymss)
-+ [audio-slicer](https://github.com/openvpi/audio-slicer)
-+ [Vocal pitch extraction:RMVPE](https://github.com/Dream-High/RMVPE)
-  + The pretrained model is trained and tested by [yxlllc](https://github.com/yxlllc/RMVPE) and [RVC-Boss](https://github.com/RVC-Boss).
-
-## 感谢所有贡献者作出的努力
-<a href="https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI/graphs/contributors" target="_blank">
-  <img src="https://contrib.rocks/image?repo=RVC-Project/Retrieval-based-Voice-Conversion-WebUI" />
-</a>
+<div align="center">
+<sub>Built on the work of the RVC Project and its contributors · MIT</sub>
+</div>

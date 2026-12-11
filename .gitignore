@@ -1,0 +1,19 @@
+__pycache__/
+*.pyc
+native/rvc-studio-kernels/target/
+# Weights, runtimes, outputs and voices never belong in this repository.
+assets/hubert/*.pt
+assets/rmvpe/*.pt
+assets/rmvpe/*.onnx
+assets/pretrained*/
+assets/weights/
+assets/indices/
+assets/uvr5_weights/
+logs/
+opt/
+TEMP/
+runtime/
+ffmpeg.exe
+ffprobe.exe
+*.pth
+*.index

@@ -9,6 +9,7 @@ import torch.nn.functional as F
 from torchaudio.transforms import Resample
 
 from infer.hubert import extract_hubert_features, load_hubert_model
+from infer.vc.native_accel import weighted_mix
 from i18n.i18n import I18nAuto
 from tools.cuda_graph import run_cuda_graph
 
@@ -254,9 +255,7 @@ class RVC:
                 if (ix >= 0).all():
                     weight = np.square(1 / score)
                     weight /= weight.sum(axis=1, keepdims=True)
-                    npy = np.sum(
-                        self.big_npy[ix] * np.expand_dims(weight, axis=2), axis=1
-                    )
+                    npy = weighted_mix(self.big_npy, ix, weight)
                     if self.config.is_half:
                         npy = npy.astype("float16")
                     feats[0][skip_head // 2 :] = (

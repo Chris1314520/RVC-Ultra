@@ -15,6 +15,8 @@ import torch.nn.functional as F
 from scipy import signal
 
 from infer.hubert import extract_hubert_features
+from infer.vc.analysis_cache import AnalysisCache, audio_key
+from infer.vc.native_accel import split_points, weighted_mix
 from tools.cuda_graph import cuda_graph_enabled, run_cuda_graph
 
 bh, ah = signal.butter(N=5, Wn=48, btype="high", fs=16000)
@@ -43,6 +45,8 @@ def change_rms(data1, sr1, data2, sr2, rate):  # 1是输入音频，2是输出�
 
 
 class Pipeline(object):
+    supports_float_pcm24 = True
+
     def __init__(self, tgt_sr, config):
         self.x_pad, self.x_query, self.x_center, self.x_max, self.is_half = (
             config.x_pad,
@@ -60,6 +64,16 @@ class Pipeline(object):
         self.t_center = self.sr * self.x_center  # 查询切点位置
         self.t_max = self.sr * self.x_max  # 免查询时长阈值
         self.device = config.device
+        self.reuse_cuda_workspace = False
+        self.analysis_cache = None
+        self._analysis_model = None
+
+    def use_offline_analysis_cache(self, enabled):
+        if enabled and self.analysis_cache is None:
+            self.analysis_cache = AnalysisCache()
+        elif not enabled:
+            self.analysis_cache = None
+            self._analysis_model = None
 
     def get_f0(
         self,
@@ -103,7 +117,17 @@ class Pipeline(object):
                     is_half=self.is_half,
                     device=self.device,
                 )
-            f0 = self.model_rmvpe.infer_from_audio(x, thred=0.03)
+            cache = self.analysis_cache if str(self.device).startswith("cuda") else None
+            signature = audio_key(x) if cache is not None else None
+            pitch_key = ("rmvpe-raw", signature) if signature is not None else None
+            raw = cache.get(pitch_key) if pitch_key is not None else None
+            if raw is None:
+                f0 = self.model_rmvpe.infer_from_audio(x, thred=0.03)
+                if pitch_key is not None:
+                    cache.put(pitch_key, f0.copy(), f0.nbytes)
+            else:
+                # Pitch shift, interpolation and custom curves work on a fresh copy.
+                f0 = raw.copy()
 
             if "privateuseone" in str(self.device):  # clean ortruntime memory
                 del self.model_rmvpe.model
@@ -152,26 +176,34 @@ class Pipeline(object):
         index_rate,
         version,
         protect,
+        _output_pad=None,
     ):
-        feats = torch.from_numpy(audio0)
-        if self.is_half:
-            feats = feats.half()
-        else:
-            feats = feats.float()
-        if feats.dim() == 2:  # double channels
-            feats = feats.mean(-1)
-        assert feats.dim() == 1, feats.dim()
-        feats = feats.view(1, -1)
-        padding_mask = torch.BoolTensor(feats.shape).to(self.device).fill_(False)
-
+        cache = self.analysis_cache if str(self.device).startswith("cuda") else None
+        if cache is not None and self._analysis_model is not model:
+            if self._analysis_model is not None:
+                cache.clear()
+            self._analysis_model = model
+        signature = audio_key(audio0) if cache is not None else None
+        feature_key = ("hubert", version, signature) if signature is not None else None
+        cpu_features = cache.get(feature_key) if feature_key is not None else None
         t0 = ttime()
-        with torch.no_grad():
-            feats = extract_hubert_features(
-                model,
-                feats.to(self.device),
-                version,
-                padding_mask=padding_mask,
-            )
+        if cpu_features is None:
+            feats = torch.from_numpy(audio0)
+            if self.is_half:
+                feats = feats.half()
+            else:
+                feats = feats.float()
+            if feats.dim() == 2:
+                feats = feats.mean(-1)
+            assert feats.dim() == 1, feats.dim()
+            feats = feats.view(1, -1)
+            with torch.no_grad():
+                feats = extract_hubert_features(model, feats.to(self.device), version, offline=True)
+            if feature_key is not None:
+                cpu_features = feats.cpu()
+                cache.put(feature_key, cpu_features, cpu_features.numel() * cpu_features.element_size())
+        else:
+            feats = cpu_features.to(self.device)
         if protect < 0.5 and pitch is not None and pitchf is not None:
             feats0 = feats.clone()
         if (
@@ -179,15 +211,21 @@ class Pipeline(object):
             and not isinstance(index_vectors, type(None))
             and index_rate != 0
         ):
-            npy = feats[0].cpu().numpy()
-            if self.is_half:
-                npy = npy.astype("float32")
-
-            score, ix = index.search(npy, k=8)
-            weight = np.square(1 / score)
-            weight /= weight.sum(axis=1, keepdims=True)
-            npy = np.sum(index_vectors[ix] * np.expand_dims(weight, axis=2), axis=1)
-
+            generation = getattr(index, "offline_cache_generation", None)
+            retrieval_key = ("retrieval", version, signature, generation) if (
+                feature_key is not None and isinstance(generation, int)
+            ) else None
+            npy = cache.get(retrieval_key) if retrieval_key is not None else None
+            if npy is None:
+                npy = (cpu_features[0] if cpu_features is not None else feats[0].cpu()).numpy()
+                if self.is_half:
+                    npy = npy.astype("float32")
+                score, ix = index.search(npy, k=8)
+                weight = np.square(1 / score)
+                weight /= weight.sum(axis=1, keepdims=True)
+                npy = weighted_mix(index_vectors, ix, weight)
+                if retrieval_key is not None:
+                    cache.put(retrieval_key, npy, npy.nbytes)
             if self.is_half:
                 npy = npy.astype("float16")
             feats = (
@@ -218,7 +256,22 @@ class Pipeline(object):
         p_len = torch.tensor([p_len], device=self.device).long()
         with torch.no_grad():
             hasp = pitch is not None and pitchf is not None
-            if hasp:
+            center_only = (
+                hasp and _output_pad is not None and _output_pad > 0
+                and os.environ.get("RVC_VOCODER_CENTER_ONLY") == "1"
+                and str(self.device).startswith("cuda") and not cuda_graph_enabled(self.device)
+                and not getattr(net_g, "training", True)
+                and getattr(getattr(net_g, "dec", None), "offline_center_halo", -1) >= 0
+            )
+            if center_only:
+                synthesized = run_cuda_graph(
+                    net_g, "rvc-synth-offline-center",
+                    lambda phone, lengths, coarse, continuous, speaker: net_g.infer(
+                        phone, lengths, coarse, continuous, speaker, offline_pad_samples=_output_pad
+                    )[0],
+                    feats, p_len, pitch, pitchf, sid,
+                )
+            elif hasp:
                 synthesized = run_cuda_graph(
                     net_g,
                     "rvc-synth-f0",
@@ -243,9 +296,12 @@ class Pipeline(object):
                     sid,
                 )
             audio1 = synthesized[0, 0].data.cpu().float().numpy()
+            if _output_pad is not None and not center_only:
+                audio1 = audio1[_output_pad:-_output_pad]
             del hasp, synthesized
-        del feats, p_len, padding_mask
-        if torch.cuda.is_available() and not cuda_graph_enabled(self.device):
+        del feats, p_len
+        if (not self.reuse_cuda_workspace and torch.cuda.is_available()
+                and not cuda_graph_enabled(self.device)):
             torch.cuda.empty_cache()
         t2 = ttime()
         times[0] += t1 - t0
@@ -269,6 +325,8 @@ class Pipeline(object):
         rms_mix_rate,
         version,
         protect,
+        *,
+        output_pcm24=False,
     ):
         if (
             file_index != ""
@@ -287,18 +345,7 @@ class Pipeline(object):
         audio_pad = np.pad(audio, (self.window // 2, self.window // 2), mode="reflect")
         opt_ts = []
         if audio_pad.shape[0] > self.t_max:
-            audio_sum = np.zeros_like(audio)
-            for i in range(self.window):
-                audio_sum += np.abs(audio_pad[i : i - self.window])
-            for t in range(self.t_center, audio.shape[0], self.t_center):
-                opt_ts.append(
-                    t
-                    - self.t_query
-                    + np.where(
-                        audio_sum[t - self.t_query : t + self.t_query]
-                        == audio_sum[t - self.t_query : t + self.t_query].min()
-                    )[0][0]
-                )
+            opt_ts = split_points(audio, audio_pad, self.window, self.t_center, self.t_query)
         s = 0
         audio_opt = []
         t = None
@@ -338,7 +385,8 @@ class Pipeline(object):
                         index_rate,
                         version,
                         protect,
-                    )[self.t_pad_tgt : -self.t_pad_tgt]
+                        _output_pad=self.t_pad_tgt,
+                    )
                 )
             else:
                 audio_opt.append(
@@ -355,7 +403,8 @@ class Pipeline(object):
                         index_rate,
                         version,
                         protect,
-                    )[self.t_pad_tgt : -self.t_pad_tgt]
+                        _output_pad=self.t_pad_tgt,
+                    )
                 )
             s = t
         if if_f0 == 1:
@@ -373,7 +422,8 @@ class Pipeline(object):
                     index_rate,
                     version,
                     protect,
-                )[self.t_pad_tgt : -self.t_pad_tgt]
+                    _output_pad=self.t_pad_tgt,
+                )
             )
         else:
             audio_opt.append(
@@ -390,7 +440,8 @@ class Pipeline(object):
                     index_rate,
                     version,
                     protect,
-                )[self.t_pad_tgt : -self.t_pad_tgt]
+                    _output_pad=self.t_pad_tgt,
+                )
             )
         audio_opt = np.concatenate(audio_opt)
         if rms_mix_rate != 1:
@@ -400,10 +451,20 @@ class Pipeline(object):
                 audio_opt, orig_sr=tgt_sr, target_sr=resample_sr
             )
         audio_max = np.abs(audio_opt).max() / 0.99
-        max_int16 = 32768
-        if audio_max > 1:
-            max_int16 /= audio_max
-        audio_opt = (audio_opt * max_int16).astype(np.int16)
+        if output_pcm24:
+            # Keep the original 0.99 peak policy but do not quantize twice.
+            # np.max propagates NaN. Reject invalid samples before opening the output.
+            if not np.isfinite(audio_max):
+                raise ValueError("Non-finite synthesized audio; no PCM24 file written")
+            # Half-precision synthesis may return float16: apply gain in float32.
+            audio_opt = np.asarray(audio_opt, dtype=np.float32)
+            if audio_max > 1:
+                audio_opt = audio_opt / audio_max
+        else:
+            max_int16 = 32768
+            if audio_max > 1:
+                max_int16 /= audio_max
+            audio_opt = (audio_opt * max_int16).astype(np.int16)
         del pitch, pitchf, sid
         if torch.cuda.is_available() and not cuda_graph_enabled(self.device):
             torch.cuda.empty_cache()

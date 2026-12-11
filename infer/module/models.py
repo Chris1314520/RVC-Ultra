@@ -12,6 +12,7 @@ from torch.nn import functional as F
 from torch.nn.utils import remove_weight_norm, spectral_norm, weight_norm
 from infer.module import attentions, commons, modules
 from infer.module.commons import get_padding, init_weights
+from infer.module.center_halo import center_halo_frames
 
 class TextEncoder(nn.Module):
     def __init__(
@@ -490,6 +491,9 @@ class GeneratorNSF(torch.nn.Module):
             self.cond = nn.Conv1d(gin_channels, upsample_initial_channel, 1)
 
         self.upp = math.prod(upsample_rates)
+        self.offline_center_halo = center_halo_frames(self, nn, modules)
+        self.offline_center_chunks = 0
+        self.offline_center_frames_skipped = 0
 
         self.lrelu_slope = modules.LRELU_SLOPE
 
@@ -499,6 +503,7 @@ class GeneratorNSF(torch.nn.Module):
         f0,
         g = None,
         n_res = None,
+        offline_pad_samples: int = 0,
     ):
         har_source, noi_source, uv = self.m_source(f0, self.upp)
         har_source = har_source.transpose(1, 2)
@@ -508,6 +513,20 @@ class GeneratorNSF(torch.nn.Module):
                 har_source = F.interpolate(har_source, size=n * self.upp, mode="linear")
             if n != x.shape[-1]:
                 x = F.interpolate(x, size=n, mode="linear")
+        # Only a caller that was going to discard the two margins may request
+        # this window. Generate phase/noise over the COMPLETE original F0 first.
+        skipped_samples = 0
+        if (offline_pad_samples > 0 and self.offline_center_halo >= 0
+                and not self.training and n_res is None
+                and (g is None or g.size(-1) == 1)
+                and har_source.size(-1) == x.size(-1) * self.upp):
+            skip = offline_pad_samples // self.upp - self.offline_center_halo
+            if skip > 0 and 2 * offline_pad_samples < x.size(-1) * self.upp:
+                skipped_samples = skip * self.upp
+                self.offline_center_chunks += 1
+                self.offline_center_frames_skipped += 2 * skip
+                x = x[:, :, skip:-skip]
+                har_source = har_source[:, :, skipped_samples:-skipped_samples]
         x = self.conv_pre(x)
         if g is not None:
             x = x + self.cond(g)
@@ -531,6 +550,10 @@ class GeneratorNSF(torch.nn.Module):
         x = self.conv_post(x)
         x = torch.tanh(x)
 
+        if offline_pad_samples > 0:
+            remaining = offline_pad_samples - skipped_samples
+            if remaining > 0:
+                x = x[:, :, remaining:-remaining]
         return x
 
     def remove_weight_norm(self):
@@ -672,6 +695,7 @@ class SynthesizerTrnMs256NSFsid(nn.Module):
         skip_head = None,
         return_length = None,
         return_length2 = None,
+        offline_pad_samples: int = 0,
     ):
         g = self.emb_g(sid).unsqueeze(-1)
         if skip_head is not None and return_length is not None:
@@ -693,7 +717,11 @@ class SynthesizerTrnMs256NSFsid(nn.Module):
             m_p, logs_p, x_mask = self.enc_p(phone, pitch, phone_lengths)
             z_p = (m_p + torch.exp(logs_p) * torch.randn_like(m_p) * 0.66666) * x_mask
             z = self.flow(z_p, x_mask, g=g, reverse=True)
-        o = self.dec(z * x_mask, nsff0, g=g, n_res=return_length2)
+        if offline_pad_samples > 0:
+            o = self.dec(z * x_mask, nsff0, g=g, n_res=return_length2,
+                         offline_pad_samples=offline_pad_samples)
+        else:
+            o = self.dec(z * x_mask, nsff0, g=g, n_res=return_length2)
         return o, x_mask, (z, z_p, m_p, logs_p)
 
 
