@@ -2,6 +2,7 @@
 
 <img src="speedup-overview.png" width="100%">
 
+**撰稿**：Chris1314520 · Claude（Anthropic）
 **测试机**：NVIDIA GeForce RTX 5060 Laptop GPU（8 GB）· Windows 11 · 2026-12-11
 **测试素材**：合成的 RVC v2 音色（带索引），RMVPE 取音高；16 kHz 测试音频：5 秒短句 ×3、60 秒长段 ×3，各段长度都略有不同。
 **怎么比**：官方和 Ultra 交替运行（官方 → Ultra → Ultra → 官方 ……），抵消显卡升温和缓存的影响；表里写的都是中位数。原始数据在 [`data/`](data)，重画图表运行 `python docs/ultra/make_charts.py`。

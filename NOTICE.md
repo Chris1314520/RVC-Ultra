@@ -14,4 +14,6 @@ Added: `infer/ultra.py`, `infer/rmvpe_native_stats.py`, `infer/module/center_hal
 `infer/module/vocoder_cuda.py`, `infer/vc/analysis_cache.py`, `infer/vc/native_accel.py`,
 `infer/vc/rvc_studio_kernels.dll` (built from `native/rvc-studio-kernels`), `native/`, `tools/ultra_*.py`, `docs/ultra/`.
 
+Authors of the RVC-Ultra changes: Chris1314520 and Claude (Anthropic).
+
 This repository contains no model weights, runtimes or voice models.
