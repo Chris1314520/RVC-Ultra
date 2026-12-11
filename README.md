@@ -8,11 +8,14 @@
 
 [![base](https://img.shields.io/badge/based_on-RVC_WebUI_2026--07--23-8b7bff?style=for-the-badge&labelColor=0b0a1a)](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI/commit/4338f12c3c)
 [![long](https://img.shields.io/badge/vs_official_default-×5.25-38f0ff?style=for-the-badge&labelColor=0b0a1a)](docs/ultra/BENCHMARK.md)
+[![training](https://img.shields.io/badge/training-×1.33-38f0ff?style=for-the-badge&labelColor=0b0a1a)](docs/ultra/BENCHMARK.md#5-训练--training)
 [![quality](https://img.shields.io/badge/output-same_as_official-ff4fd8?style=for-the-badge&labelColor=0b0a1a)](docs/ultra/BENCHMARK.md#音质--quality)
 [![release](https://img.shields.io/github/v/release/Chris1314520/RVC-Ultra?style=for-the-badge&labelColor=0b0a1a&color=8b7bff)](https://github.com/Chris1314520/RVC-Ultra/releases)
 [![license](https://img.shields.io/badge/license-MIT-ecebff?style=for-the-badge&labelColor=0b0a1a)](LICENSE)
 
 [中文](#中文) · [English](#english) · [提升单 / Benchmark](docs/ultra/BENCHMARK.md) · [更新记录 / Changelog](CHANGELOG.md) · [原版 RVC 说明](README.RVC.md)
+
+**1.1.0 新增**：训练提速 ×1.33，练出的模型和官方逐位相同 · **New in 1.1.0**: training ×1.33, bit-identical weights
 
 </div>
 
@@ -84,7 +87,7 @@ RVC-Ultra 是官方 RVC WebUI（2026-07-23 版）的提速改版。界面和模�
 ### 怎么用
 
 1. 按[原版 RVC 说明](README.RVC.md)装好环境，下载官方的 `hubert_base.pt` 和 `rmvpe.pt`。本仓库不含任何模型、运行时或音色。
-2. 照常运行 `go-webui.bat`（或 `python webui.py`），在“模型推理”里转换即可，Ultra 默认开启。
+2. 照常运行 `go-webui.bat`（或 `python webui.py`），在“模型推理”里转换、在“训练”里训练即可，Ultra 默认开启。
 3. 想和官方对比：设置环境变量 `RVC_ULTRA=0` 就会关掉全部加速，转换和训练都和官方一致；`RVC_ULTRA_CUDA_GRAPH=1` 只保留官方的 CUDA Graph；`RVC_ULTRA_TRAIN_GRAPH=0` 只关掉训练里的 CUDA Graph。
 4. 可选：装了 Rust 的话运行 `python native/build.py` 重新编译那个小库；仓库已附带编译好的 Windows 版。
 
@@ -145,7 +148,7 @@ Against **official with CUDA Graph off** (kernel vs kernel): 60 s clips **×1.30
 ### Use
 
 1. Set up the environment as described in [the original README](README.RVC.md) and download the official `hubert_base.pt` and `rmvpe.pt`. This repository ships no weights, runtime or voices.
-2. Run `go-webui.bat` (or `python webui.py`) and convert as usual. Ultra is on by default.
+2. Run `go-webui.bat` (or `python webui.py`) and convert or train as usual. Ultra is on by default.
 3. `RVC_ULTRA=0` turns every Ultra switch off, for conversion and training alike; `RVC_ULTRA_CUDA_GRAPH=1` keeps only official CUDA Graph replay; `RVC_ULTRA_TRAIN_GRAPH=0` turns off only the training CUDA graphs.
 4. Optional: `python native/build.py` rebuilds the Rust library (a Windows build is included).
 

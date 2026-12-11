@@ -9,10 +9,11 @@ The original code and its third-party licences remain under their terms (see `LI
 `MIT协议暨相关引用库协议`). RVC-Ultra's changes are released under the same MIT licence.
 
 Changed official files: `infer/hubert.py`, `infer/rmvpe.py`, `infer/rtrvc.py`, `infer/module/attentions.py`,
-`infer/module/models.py`, `infer/vc/pipeline.py`, `infer/vc/modules.py`.
+`infer/module/models.py`, `infer/vc/pipeline.py`, `infer/vc/modules.py`, `train/train.py`, `train/losses.py`.
 Added: `infer/ultra.py`, `infer/rmvpe_native_stats.py`, `infer/module/center_halo.py`,
 `infer/module/vocoder_cuda.py`, `infer/vc/analysis_cache.py`, `infer/vc/native_accel.py`,
-`infer/vc/rvc_studio_kernels.dll` (built from `native/rvc-studio-kernels`), `native/`, `tools/ultra_*.py`, `docs/ultra/`.
+`infer/vc/rvc_studio_kernels.dll` (built from `native/rvc-studio-kernels`), `native/`, `train/ultra_train.py`,
+`train/ultra_graphs.py`, `tools/ultra_*.py`, `docs/ultra/`.
 
 Authors of the RVC-Ultra changes: Chris1314520 and Claude (Anthropic).
 
