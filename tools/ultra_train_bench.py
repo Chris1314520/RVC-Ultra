@@ -1,6 +1,6 @@
 """Training step: RVC-Ultra against official RVC, on synthetic batches.
 
-    runtime\\python.exe tools\\ultra_train_bench.py --verify [--sr 40k] [--steps 6]
+    runtime\\python.exe tools\\ultra_train_bench.py --verify [--sr 40k] [--steps 16]
     runtime\\python.exe tools\\ultra_train_bench.py [--sr 40k] [--bs 4] [--rounds 30] [--json out.json]
 
 The step below is train/train.py's step for a v2 voice with pitch, line for line,
@@ -11,8 +11,11 @@ voice is needed.
 
 --verify  trains official, official again, then Ultra for a few steps from the same
           weights, batches and random seeds with deterministic GPU kernels, and
-          compares every generator and discriminator weight bit for bit. Step 0
-          writes the log, so both kinds of step are covered.
+          compares every generator and discriminator weight bit for bit. The first
+          and last steps write the log, so both kinds of step are covered. fp16 loss
+          scaling skips the first updates while it overflows (about nine steps for
+          the generator), so the check also counts the steps on which each network
+          really changed and passes only if both did.
 timing    one step of each, in alternating order, `--rounds` times; reports the
           median step time of each and the median of the paired ratios. Running
           both in one process keeps them on the same GPU clock: a laptop GPU that
@@ -27,6 +30,7 @@ import statistics
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIGS = {"32k": "v2/32k.json", "40k": "v1/40k.json", "48k": "v2/48k.json"}  # as webui.py picks for v2
@@ -37,7 +41,7 @@ def parse():
     ap.add_argument("--verify", action="store_true", help="compare learned weights bit for bit")
     ap.add_argument("--sr", default="40k", choices=sorted(CONFIGS))
     ap.add_argument("--bs", type=int, default=4, help="batch size (WebUI default on an 8 GB GPU)")
-    ap.add_argument("--steps", type=int, default=6, help="--verify: training steps per run")
+    ap.add_argument("--steps", type=int, default=16, help="--verify: training steps per run")
     ap.add_argument("--rounds", type=int, default=30, help="timing: steps of each kind")
     ap.add_argument("--json", help="timing: also write the result here")
     return ap.parse_args()
@@ -74,6 +78,7 @@ SR, HOP = DATA["sampling_rate"], DATA["hop_length"]
 IS_HALF = get_training_dtype() == torch.float16
 DEV = torch.device("cuda:0")
 LOG_INTERVAL = TRAIN["log_interval"]
+PRINT = SimpleNamespace(info=print)   # stands in for train.py's logger
 
 
 def synthetic_batches(count, seed=7):
@@ -123,6 +128,7 @@ class Trainer:
         net_g, net_d, optim_g, optim_d, scaler = self.net_g, self.net_d, self.optim_g, self.optim_d, self.scaler
         phone, phone_lengths, pitch, pitchf, spec, spec_lengths, wave, wave_lengths, sid = batch
         logging_step = ultra_train.logging_step(rank, global_step, LOG_INTERVAL)
+        disc = ultra_train.discriminator(net_d, PRINT)
         with autocast(enabled=IS_HALF):
             y_hat, ids_slice, x_mask, z_mask, (z, z_p, m_p, logs_p, m_q, logs_q) = net_g(
                 phone, phone_lengths, pitch, pitchf, spec, spec_lengths, sid)
@@ -136,7 +142,7 @@ class Trainer:
             if IS_HALF:
                 y_hat_mel = y_hat_mel.half()
             wave = commons.slice_segments(wave, ids_slice * HOP, TRAIN["segment_size"])
-            y_d_hat_r, y_d_hat_g, _, _ = net_d(wave, y_hat.detach())
+            y_d_hat_r, y_d_hat_g, _, _ = disc(wave, y_hat.detach())
             with autocast(enabled=False):
                 loss_disc, losses_disc_r, losses_disc_g = discriminator_loss(
                     y_d_hat_r, y_d_hat_g, details=ultra_train.loss_details(logging_step))
@@ -146,8 +152,9 @@ class Trainer:
         grad_norm_d = ultra_train.grad_norm(net_d.parameters(), logging_step)
         scaler.step(optim_d)
 
+        frozen_d = ultra_train.freeze_discriminator(net_d)
         with autocast(enabled=IS_HALF):
-            y_d_hat_r, y_d_hat_g, fmap_r, fmap_g = net_d(wave, y_hat)
+            y_d_hat_r, y_d_hat_g, fmap_r, fmap_g = disc(wave, y_hat)
             with autocast(enabled=False):
                 loss_mel = F.l1_loss(y_mel, y_hat_mel) * TRAIN["c_mel"]
                 loss_kl = kl_loss(z_p, logs_q, m_p, logs_p, z_mask) * TRAIN["c_kl"]
@@ -156,10 +163,14 @@ class Trainer:
                 loss_gen_all = loss_gen + loss_fm + loss_mel + loss_kl
         optim_g.zero_grad()
         scaler.scale(loss_gen_all).backward()
+        ultra_train.release_discriminator(net_d, frozen_d)
         scaler.unscale_(optim_g)
         grad_norm_g = ultra_train.grad_norm(net_g.parameters(), logging_step)
         scaler.step(optim_g)
         scaler.update()
+        # train.py's loop keeps these until the next step overwrites them, and with
+        # them this step's autograd graph; the CUDA graph capture must cope with that.
+        self.carried = (loss_disc, loss_gen_all, y_d_hat_r, y_d_hat_g, fmap_r, fmap_g)
         return grad_norm_d, grad_norm_g
 
     def weights(self):
@@ -173,12 +184,20 @@ def arm(name):
 
 
 def run(name, batches):
+    """Weights after training, the logged norms, and how many steps changed G and D."""
     arm(name)
     trainer = Trainer()
     torch.manual_seed(99)   # slice offsets and NSF phase noise, as in a fresh training run
-    logged = [trainer.step(b, step) for step, b in zip(global_steps(), batches)]
+    probes = {"G": next(trainer.net_g.parameters()), "D": next(trainer.net_d.parameters())}
+    updated = {tag: 0 for tag in probes}
+    logged = []
+    for step, b in zip(global_steps(), batches):
+        before = {tag: p.detach().clone() for tag, p in probes.items()}
+        logged.append(trainer.step(b, step))
+        for tag, p in probes.items():
+            updated[tag] += not torch.equal(before[tag], p)
     torch.cuda.synchronize()
-    return trainer.weights(), logged
+    return trainer.weights(), logged, updated
 
 
 def global_steps():
@@ -204,15 +223,16 @@ def verify():
     torch.backends.cudnn.benchmark = False
     torch.use_deterministic_algorithms(True, warn_only=True)
     batches = synthetic_batches(args.steps)
-    official, log_a = run("official", batches)
-    again, _ = run("official", batches)
-    ultra, log_u = run("ultra", batches)
+    official, log_a, updated = run("official", batches)
+    again, _, _ = run("official", batches)
+    ultra, log_u, _ = run("ultra", batches)
     same_twice, worst_twice = compare(official, again)
     diff, worst = compare(official, ultra)
     logs = [i for i, step in enumerate(global_steps()) if step % LOG_INTERVAL == 0]
     logs_match = all(same_number(a, u) for i in logs for a, u in zip(log_a[i], log_u[i]))
     skipped = all(x is None for i, pair in enumerate(log_u) if i not in logs for x in pair)
     print(f"{args.sr}, batch {args.bs}, {args.steps} steps, {len(official)} weight tensors")
+    print(f"steps that changed the weights: generator {updated['G']}, discriminator {updated['D']}")
     print(f"official vs official: {same_twice} tensors differ (max {worst_twice:.3g})")
     print(f"official vs Ultra:    {diff} tensors differ (max {worst:.3g})")
     for i in logs:
@@ -221,6 +241,9 @@ def verify():
     print(f"Ultra skipped the measurement on every non-logging step: {skipped}")
     if same_twice:
         print("official RVC itself is not repeatable here, so bit-for-bit comparison is not meaningful")
+        sys.exit(2)
+    if not all(updated.values()):
+        print("a network never changed in these steps (fp16 overflow); run more --steps")
         sys.exit(2)
     ok = diff == 0 and logs_match and skipped
     print("PASS" if ok else "FAIL")

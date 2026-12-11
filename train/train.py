@@ -318,6 +318,7 @@ def train_and_evaluate(
     rank, epoch, hps, nets, optims, schedulers, scaler, loaders, logger, writers, cache
 ):
     net_g, net_d = nets
+    disc = ultra_train.discriminator(net_d, logger)
     optim_g, optim_d = optims
     train_loader, eval_loader = loaders
     if writers is not None:
@@ -491,7 +492,7 @@ def train_and_evaluate(
             )  # slice
 
             # Discriminator
-            y_d_hat_r, y_d_hat_g, _, _ = net_d(wave, y_hat.detach())
+            y_d_hat_r, y_d_hat_g, _, _ = disc(wave, y_hat.detach())
             with autocast(enabled=False):
                 loss_disc, losses_disc_r, losses_disc_g = discriminator_loss(
                     y_d_hat_r, y_d_hat_g,
@@ -503,9 +504,10 @@ def train_and_evaluate(
         grad_norm_d = ultra_train.grad_norm(net_d.parameters(), logging_step)
         scaler.step(optim_d)
 
+        frozen_d = ultra_train.freeze_discriminator(net_d)
         with autocast(enabled=training_is_half):
             # Generator
-            y_d_hat_r, y_d_hat_g, fmap_r, fmap_g = net_d(wave, y_hat)
+            y_d_hat_r, y_d_hat_g, fmap_r, fmap_g = disc(wave, y_hat)
             with autocast(enabled=False):
                 loss_mel = F.l1_loss(y_mel, y_hat_mel) * hps.train.c_mel
                 loss_kl = kl_loss(z_p, logs_q, m_p, logs_p, z_mask) * hps.train.c_kl
@@ -514,6 +516,7 @@ def train_and_evaluate(
                 loss_gen_all = loss_gen + loss_fm + loss_mel + loss_kl
         optim_g.zero_grad()
         scaler.scale(loss_gen_all).backward()
+        ultra_train.release_discriminator(net_d, frozen_d)
         scaler.unscale_(optim_g)
         grad_norm_g = ultra_train.grad_norm(net_g.parameters(), logging_step)
         scaler.step(optim_g)

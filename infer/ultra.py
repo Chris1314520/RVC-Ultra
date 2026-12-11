@@ -4,12 +4,13 @@ Every speedup in RVC-Ultra is read from an environment variable at the moment it
 is used, so a value the user sets always wins. Offline conversion in the WebUI
 runs inside `offline()`, which supplies the Ultra defaults only for the duration
 of that conversion. Preprocessing and the realtime window never see them and
-behave exactly like official RVC. Training skips measurements that only feed its
-log on steps that do not write it (train/ultra_train.py); the weights it learns
-are unchanged.
+behave exactly like official RVC. Training skips work whose results are never used
+and replays the discriminator from CUDA graphs (train/ultra_train.py); the weights
+it learns are unchanged.
 
     RVC_ULTRA=0              official behaviour everywhere: offline conversion and training
     RVC_ULTRA_CUDA_GRAPH=1   keep official RVC's CUDA Graph replay for offline conversion
+    RVC_ULTRA_TRAIN_GRAPH=0  train without the discriminator CUDA graphs
 
 Official RVC turns CUDA Graph on when the GPU supports it. A graph is captured
 for each new audio length, so it pays off only when the same length is converted

@@ -31,7 +31,7 @@
 
 ### 它是什么
 
-RVC-Ultra 是官方 RVC WebUI（2026-07-23 版）的提速改版。界面和模型格式都没动：**离线转换**跑得更快，**训练**每一步少等显卡，练出的模型和官方逐位相同。
+RVC-Ultra 是官方 RVC WebUI（2026-07-23 版）的提速改版。界面和模型格式都没动：**离线转换**跑得更快，**训练**每一步少等显卡、不算没人用的东西，练出的模型和官方逐位相同。
 
 | 环节 | 做了什么 |
 |---|---|
@@ -43,7 +43,7 @@ RVC-Ultra 是官方 RVC WebUI（2026-07-23 版）的提速改版。界面和模�
 | 索引混合、切分点 | 一个 220 行、零依赖的 Rust 小库（没有它会自动退回 NumPy） |
 | 反复导出 | 同一段录音再转换时复用它的音高和内容分析（只改音高、索引率时最明显） |
 | CUDA Graph | 离线转换时不用它：它每遇到新长度都要重新录制，还一直占着显存 |
-| 训练 | 梯度大小和各判别器的损失只在写日志的那一步测量（官方每一步都测，每个数都要等显卡一次，一步要等 743 次） |
+| 训练 | 梯度大小和各判别器的损失只在写日志的那一步测量（官方每一步都测，一步要等显卡 743 次）；训练生成器时不再顺带算判别器自己的梯度（官方算了，但从来没用上）；判别器的输入长度固定，第一步之后把它录成 CUDA Graph 整段重放 |
 
 ### 快多少（RTX 5060 Laptop 8 GB，详见[提升单](docs/ultra/BENCHMARK.md)）
 
@@ -75,17 +75,17 @@ RVC-Ultra 是官方 RVC WebUI（2026-07-23 版）的提速改版。界面和模�
 
 | | 官方 | Ultra | 倍数 |
 |---|---:|---:|---:|
-| 训练一步（40k 音色） | 355 ms | 297 ms | **×1.19** |
-| 训练一步（48k 音色） | 398 ms | 327 ms | **×1.18** |
-| 用 `train.py` 从头练，第 2–12 轮（每轮 10 步） | 43.5 s | 38.0 s | **×1.14** |
+| 训练一步（40k 音色） | 417 ms | 311 ms | **×1.36** |
+| 训练一步（48k 音色） | 438 ms | 334 ms | **×1.32** |
+| 用 `train.py` 从头练，第 2–12 轮（每轮 10 步） | 48.3 s | 36.2 s | **×1.33** |
 
-练出的模型和官方**逐位相同**（40k、48k 各 725 组权重一位不差），日志里记下的数也一样。
+练出的模型和官方**逐位相同**（40k、48k 各 725 组权重一位不差），日志里记下的数也一样。显存峰值和官方差不多（每批 4 条 3.50 GiB，官方 3.61 GiB；每批 8 条 5.07 GiB，官方 5.04 GiB）；显存放不下 CUDA Graph 时会自动不用，照常训练。
 
 ### 怎么用
 
 1. 按[原版 RVC 说明](README.RVC.md)装好环境，下载官方的 `hubert_base.pt` 和 `rmvpe.pt`。本仓库不含任何模型、运行时或音色。
 2. 照常运行 `go-webui.bat`（或 `python webui.py`），在“模型推理”里转换即可，Ultra 默认开启。
-3. 想和官方对比：设置环境变量 `RVC_ULTRA=0` 就会关掉全部加速，转换和训练都和官方一致；`RVC_ULTRA_CUDA_GRAPH=1` 只保留官方的 CUDA Graph。
+3. 想和官方对比：设置环境变量 `RVC_ULTRA=0` 就会关掉全部加速，转换和训练都和官方一致；`RVC_ULTRA_CUDA_GRAPH=1` 只保留官方的 CUDA Graph；`RVC_ULTRA_TRAIN_GRAPH=0` 只关掉训练里的 CUDA Graph。
 4. 可选：装了 Rust 的话运行 `python native/build.py` 重新编译那个小库；仓库已附带编译好的 Windows 版。
 
 **已经装了官方 RVC（2026-07-23 版）？** 到 [Releases](https://github.com/Chris1314520/RVC-Ultra/releases) 下载 `RVC-Ultra-<版本>-overlay.zip`，解压后覆盖到 RVC 文件夹里即可。覆盖前先备份；其他版本的官方 RVC 不要直接覆盖。
@@ -132,7 +132,7 @@ RVC-Ultra is the official RVC WebUI (2026-07-23) with faster **offline inference
 | Index mixing, split points | a 220-line, dependency-free Rust library (falls back to NumPy when absent) |
 | Re-exporting | a take's pitch and content analysis is reused when it is converted again |
 | CUDA Graph | not used for offline conversion: it re-captures for every new audio length and keeps each capture in GPU memory |
-| Training | gradient sizes and per-discriminator losses are measured only on the steps that write the log (official measures them on every step and waits for the GPU after each number, 743 waits a step) |
+| Training | gradient sizes and per-discriminator losses are measured only on the steps that write the log (official measures them on every step and waits for the GPU 743 times a step); the generator step no longer computes the discriminator's own weight gradients, which official computes and never uses; the discriminator, whose input size never changes, is recorded once as CUDA graphs and replayed |
 
 ### How much faster
 
@@ -140,13 +140,13 @@ Against **official defaults** (CUDA Graph on), opening the WebUI and converting 
 
 Against **official with CUDA Graph off** (kernel vs kernel): 60 s clips **×1.30**, a mixed batch **×1.27**, synthesis **×1.63–2.70**, re-exporting a take with a new pitch **×2.0–3.7**, 5 s clips ×1.14. Start-up time is unchanged. Output is as close to official as official is to itself (1.474 dB vs 1.473 dB log-mel distance). Full numbers, method and charts: [docs/ultra/BENCHMARK.md](docs/ultra/BENCHMARK.md).
 
-**Training** (v2, batch 4, FP16): a step is **×1.19** faster at 40k (355 → 297 ms) and **×1.18** at 48k (398 → 327 ms); `train.py` from scratch, epochs 2–12, **×1.14** (43.5 → 38.0 s). The learned weights are identical to official bit for bit (725 of 725 tensors at 40k and 48k) and the log shows the same values.
+**Training** (v2, batch 4, FP16): a step is **×1.36** faster at 40k (417 → 311 ms) and **×1.32** at 48k (438 → 334 ms); `train.py` from scratch, epochs 2–12, **×1.33** (48.3 → 36.2 s). The learned weights are identical to official bit for bit (725 of 725 tensors at 40k and 48k) and the log shows the same values. Peak GPU memory is about the same as official (batch 4: 3.50 GiB vs 3.61; batch 8: 5.07 GiB vs 5.04); when the GPU has no room for the CUDA graphs, training simply runs without them.
 
 ### Use
 
 1. Set up the environment as described in [the original README](README.RVC.md) and download the official `hubert_base.pt` and `rmvpe.pt`. This repository ships no weights, runtime or voices.
 2. Run `go-webui.bat` (or `python webui.py`) and convert as usual. Ultra is on by default.
-3. `RVC_ULTRA=0` turns every Ultra switch off, for conversion and training alike; `RVC_ULTRA_CUDA_GRAPH=1` keeps only official CUDA Graph replay.
+3. `RVC_ULTRA=0` turns every Ultra switch off, for conversion and training alike; `RVC_ULTRA_CUDA_GRAPH=1` keeps only official CUDA Graph replay; `RVC_ULTRA_TRAIN_GRAPH=0` turns off only the training CUDA graphs.
 4. Optional: `python native/build.py` rebuilds the Rust library (a Windows build is included).
 
 **Already running official RVC 2026-07-23?** Download `RVC-Ultra-<version>-overlay.zip` from [Releases](https://github.com/Chris1314520/RVC-Ultra/releases) and extract it over your RVC folder (back it up first). Do not overlay other official versions.

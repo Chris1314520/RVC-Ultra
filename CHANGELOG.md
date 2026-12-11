@@ -6,17 +6,30 @@ new official RVC base.
 
 ## 1.1.0 · 2026-12-11
 
-- Training: official RVC measures every parameter's gradient size and every discriminator loss on every
-  step, waiting for the GPU after each number (743 waits a step for a v2 model), although the numbers only
-  feed the log written once every `log_interval` steps. Ultra measures them, with the same official code,
-  only on the steps that write the log. The learned weights are identical to official bit for bit
-  (`tools/ultra_train_bench.py --verify`, 725 of 725 tensors at 40k and 48k); the logged values are the
-  same. `RVC_ULTRA=0` restores the official step.
-- `tools/ultra_train_bench.py`: verify mode, and step timing with official and Ultra steps alternating in
+Training learns the same weights as official, bit for bit, with less work per step
+(`tools/ultra_train_bench.py --verify`: 725 of 725 tensors at 40k and 48k over 16 steps in which the
+generator updated 7 times and the discriminator 14; the logged values are the same). `RVC_ULTRA=0` restores
+the official step.
+
+- Log-only measurements: official RVC measures every parameter's gradient size and every discriminator loss
+  on every step, waiting for the GPU after each number (743 waits a step for a v2 model), although the
+  numbers only feed the log written once every `log_interval` steps. Ultra measures them, with the same
+  official code, only on the steps that write the log.
+- Unused discriminator gradients: the generator step's backward pass no longer fills in gradients for the
+  discriminator's own weights, which official computes and never reads (the discriminator has already
+  stepped, and its gradients are cleared before its next backward pass). Kept as official under
+  multi-GPU (DDP) training.
+- CUDA graphs for the discriminator: its input size never changes, so after the first step its forward and
+  backward passes are recorded once and replayed. The capture keeps autocast's weight-cast cache on, as the
+  ordinary step has it, so the numbers are unchanged. Recorded only when the GPU has the memory to spare;
+  peak memory stays about the same as official. `RVC_ULTRA_TRAIN_GRAPH=0` turns only this off.
+- `tools/ultra_train_bench.py`: verify mode (counts the steps on which each network really changed, since
+  fp16 loss scaling skips the first updates), and step timing with official and Ultra steps alternating in
   one process.
 
-Measured on an RTX 5060 Laptop GPU (8 GB), v2, batch 4, fp16: a training step ×1.19 at 40k and ×1.18 at 48k;
-`train/train.py` from scratch, epochs 2–12, ×1.14.
+Measured on an RTX 5060 Laptop GPU (8 GB), v2, batch 4, fp16: a training step ×1.36 at 40k and ×1.32 at 48k;
+`train/train.py` from scratch, epochs 2–12, ×1.33. Peak GPU memory 3.50 GiB against official's 3.61 at batch 4,
+5.07 against 5.04 at batch 8.
 
 ## 1.0.0 · 2026-12-11
 
