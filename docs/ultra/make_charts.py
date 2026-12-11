@@ -19,6 +19,7 @@ DATA = HERE / "data"
 BG, PANEL, GRID = "#0b0a1a", "#13112a", "#2a2650"
 TEXT, MUTED = "#ecebff", "#9d97d4"
 OFFICIAL, ULTRA, ACCENT = "#5b5a7a", "#38f0ff", "#ff4fd8"
+TRAINING = "#7dff9b"
 
 for name in ("Segoe UI", "Helvetica Neue", "Arial"):
     if any(f.name == name for f in font_manager.fontManager.ttflist):
@@ -47,8 +48,20 @@ def save(fig, name):
     print("wrote", name)
 
 
-def speedup_overview(base, stages, bench, graph):
+def training_ratios(train):
+    """Per-step speed-up for each sample rate, and the whole-run speed-up (epochs 2+)."""
     med = statistics.median
+    step = {}
+    for run in train["step"]["runs"]:
+        step.setdefault(run["sr"], []).append(run["speedup_paired_median"])
+    whole = {arm: med([sum(r["epoch_seconds"][1:]) for r in train["whole_run"]["runs"] if r["arm"] == arm])
+             for arm in ("official", "ultra")}
+    return {sr: med(v) for sr, v in step.items()}, whole["official"] / whole["ultra"]
+
+
+def speedup_overview(base, stages, bench, graph, train):
+    med = statistics.median
+    train_step, train_whole = training_ratios(train)
     long_name = next(k for k in stages["stages"] if "long" in k)
     short_name = next(k for k in stages["stages"] if "short" in k)
     st = stages["stages"]
@@ -68,12 +81,14 @@ def speedup_overview(base, stages, bench, graph):
         ("5 s clip · single conversion", med(base["short"]["batch_o"]) / med(base["short"]["batch_u"]), "baseline"),
         ("Whole run incl. start-up", base["wall"]["o_med"] / base["wall"]["u_med"], "baseline"),
         ("Start-up to ready", base["ready"]["o_med"] / base["ready"]["u_med"], "baseline"),
+        *((f"Training step · {sr}", r, "training") for sr, r in sorted(train_step.items())),
+        ("Training run · 11 epochs (train.py)", train_whole, "training"),
     ]
     rows.sort(key=lambda r: r[1])
-    colors = {"default": "#ffd166", "usage": ACCENT, "stage": "#8b7bff", "baseline": ULTRA}
+    colors = {"default": "#ffd166", "usage": ACCENT, "stage": "#8b7bff", "baseline": ULTRA, "training": TRAINING}
 
-    fig, ax = plt.subplots(figsize=(11.5, 7.2))
-    fig.subplots_adjust(left=0.33, right=0.93, top=0.83, bottom=0.08)
+    fig, ax = plt.subplots(figsize=(11.5, 8.2))
+    fig.subplots_adjust(left=0.33, right=0.93, top=0.85, bottom=0.07)
     title(fig, "How much faster is RVC-Ultra", "Speed-up = official time ÷ Ultra time · 1.0 = same speed · RTX 5060 Laptop 8 GB · 2026-12-11")
     for y, (label, ratio, kind) in enumerate(rows):
         color = colors[kind] if ratio >= 1.05 else OFFICIAL
@@ -83,7 +98,7 @@ def speedup_overview(base, stages, bench, graph):
     ax.axvline(1.0, color=TEXT, lw=1.2, ls="--", alpha=0.6)
     ax.set_xlim(0, max(r[1] for r in rows) * 1.15)
     ax.grid(axis="y", visible=False)
-    fig.text(0.04, 0.02, "yellow = vs official defaults   cyan = whole-chain baseline   violet = single stage   magenta = everyday use   grey = no change",
+    fig.text(0.04, 0.02, "yellow = vs official defaults   cyan = whole-chain baseline   violet = single stage   magenta = everyday use   green = training   grey = no change",
              fontsize=10, color=MUTED)
     save(fig, "speedup-overview.png")
 
@@ -227,15 +242,59 @@ def quality(base):
     save(fig, "quality.png")
 
 
+def training(train):
+    med = statistics.median
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5.2))
+    fig.subplots_adjust(left=0.07, right=0.97, top=0.74, bottom=0.12, wspace=0.3)
+    title(fig, "Training: the same weights, less waiting",
+          "Learned weights identical to official bit for bit (725 of 725 tensors) · RVC v2, batch 4, fp16 · RTX 5060 Laptop 8 GB")
+    ax = axes[0]
+    rates = sorted({r["sr"] for r in train["step"]["runs"]})
+    for i, sr in enumerate(rates):
+        runs = [r for r in train["step"]["runs"] if r["sr"] == sr]
+        off = med([r["median_ms"]["official"] for r in runs])
+        on = med([r["median_ms"]["ultra"] for r in runs])
+        ratio = med([r["speedup_paired_median"] for r in runs])
+        ax.bar(i - 0.18, off, 0.34, color=OFFICIAL)
+        ax.bar(i + 0.18, on, 0.34, color=TRAINING)
+        ax.text(i - 0.18, off, f"{off:.0f}", ha="center", va="bottom", color=MUTED)
+        ax.text(i + 0.18, on, f"{on:.0f}\n×{ratio:.2f}", ha="center", va="bottom", color=TRAINING, fontweight="bold")
+    ax.set_title("One training step (ms)", color=TEXT, fontsize=13, pad=10)
+    ax.set_xticks(range(len(rates)), [f"{sr} voice" for sr in rates], color=TEXT)
+    ax.set_ylabel("ms")
+    ax.set_ylim(0, max(r["median_ms"]["official"] for r in train["step"]["runs"]) * 1.35)
+    ax.grid(axis="x", visible=False)
+    ax.legend(handles=[plt.Rectangle((0, 0), 1, 1, color=OFFICIAL), plt.Rectangle((0, 0), 1, 1, color=TRAINING)],
+              labels=["Official RVC", "RVC-Ultra"], loc="upper left", fontsize=9,
+              facecolor=PANEL, edgecolor=GRID, labelcolor=TEXT)
+    ax = axes[1]
+    totals = {arm: [sum(r["epoch_seconds"][1:]) for r in train["whole_run"]["runs"] if r["arm"] == arm]
+              for arm in ("official", "ultra")}
+    for x, (arm, color) in enumerate((("official", OFFICIAL), ("ultra", TRAINING))):
+        values = totals[arm]
+        ax.scatter([x] * len(values), values, s=70, color=color, zorder=3, edgecolor=BG)
+        m = med(values)
+        ax.hlines(m, x - 0.25, x + 0.25, color=color, lw=3)
+        ax.text(x + 0.3, m, f"{m:.1f} s", va="center", color=color, fontweight="bold")
+    ratio = med(totals["official"]) / med(totals["ultra"])
+    ax.set_title(f"train.py, epochs 2–12 of 10 steps   ×{ratio:.2f}", color=TEXT, fontsize=13, pad=10)
+    ax.set_xticks([0, 1], ["Official RVC", "RVC-Ultra"], color=TEXT)
+    ax.set_xlim(-0.6, 1.8)
+    ax.set_ylabel("seconds")
+    ax.set_ylim(0, max(totals["official"] + totals["ultra"]) * 1.2)
+    save(fig, "training.png")
+
+
 def main():
     base, stages, bench = load("baseline.json"), load("stages.json"), load("workbench.json")
-    graph = load("default_graph.json")
-    speedup_overview(base, stages, bench, graph)
+    graph, train = load("default_graph.json"), load("training.json")
+    speedup_overview(base, stages, bench, graph, train)
     versus_default(graph)
     baseline_runs(base)
     stage_breakdown(stages)
     usage(stages, bench)
     quality(base)
+    training(train)
 
 
 if __name__ == "__main__":

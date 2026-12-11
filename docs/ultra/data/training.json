@@ -1,0 +1,143 @@
+{
+  "note": "RVC v2 with pitch, batch 4 (WebUI default on 8 GB), fp16 as RVC picks for this GPU. RTX 5060 Laptop 8 GB, torch 2.7.1+cu128, 2026-12-11.",
+  "step": {
+    "tool": "tools/ultra_train_bench.py --sr <40k|48k> --rounds 30",
+    "method": "official and Ultra steps alternate inside one process; synthetic 3-4 s batches; non-logging steps",
+    "runs": [
+      {
+        "sr": "40k",
+        "median_ms": {
+          "official": 353.0,
+          "ultra": 295.1
+        },
+        "speedup_of_medians": 1.196,
+        "speedup_paired_median": 1.199
+      },
+      {
+        "sr": "40k",
+        "median_ms": {
+          "official": 356.8,
+          "ultra": 299.5
+        },
+        "speedup_of_medians": 1.191,
+        "speedup_paired_median": 1.187
+      },
+      {
+        "sr": "48k",
+        "median_ms": {
+          "official": 381.1,
+          "ultra": 322.7
+        },
+        "speedup_of_medians": 1.181,
+        "speedup_paired_median": 1.168
+      },
+      {
+        "sr": "48k",
+        "median_ms": {
+          "official": 414.6,
+          "ultra": 332.1
+        },
+        "speedup_of_medians": 1.249,
+        "speedup_paired_median": 1.195
+      }
+    ]
+  },
+  "whole_run": {
+    "tool": "train/train.py from scratch, 40 synthetic 3.5 s clips (10 steps/epoch), 12 epochs, run order official, Ultra, Ultra, official",
+    "note": "epoch 1 includes data-loader start-up; compare epochs 2-12",
+    "runs": [
+      {
+        "arm": "official",
+        "order": "a",
+        "epoch_seconds": [
+          6.107934,
+          4.21426,
+          4.315521,
+          3.811756,
+          3.59919,
+          3.952375,
+          4.179972,
+          3.901675,
+          4.073127,
+          4.424159,
+          4.031599,
+          4.165446
+        ]
+      },
+      {
+        "arm": "official",
+        "order": "d",
+        "epoch_seconds": [
+          5.347651,
+          3.654837,
+          4.026683,
+          4.07656,
+          4.155635,
+          3.587194,
+          3.673485,
+          3.83753,
+          3.548805,
+          3.616849,
+          3.739223,
+          4.338303
+        ]
+      },
+      {
+        "arm": "ultra",
+        "order": "b",
+        "epoch_seconds": [
+          5.604963,
+          3.904611,
+          3.485344,
+          3.606143,
+          3.271981,
+          3.315125,
+          3.225455,
+          3.644308,
+          3.171154,
+          3.387489,
+          3.638756,
+          3.821228
+        ]
+      },
+      {
+        "arm": "ultra",
+        "order": "c",
+        "epoch_seconds": [
+          5.563223,
+          4.170812,
+          3.986152,
+          3.482462,
+          3.219454,
+          3.160255,
+          3.249922,
+          3.219726,
+          3.00793,
+          3.05567,
+          3.479498,
+          3.428261
+        ]
+      }
+    ]
+  },
+  "verify": {
+    "tool": "tools/ultra_train_bench.py --verify --steps 8",
+    "method": "deterministic kernels; same initial weights, batches and seeds; global steps 0-6 and 200 (0 and 200 write the log)",
+    "results": [
+      {
+        "sr": "40k",
+        "weight_tensors": 725,
+        "official_vs_official_differ": 0,
+        "official_vs_ultra_differ": 0,
+        "logged_norms_equal": true
+      },
+      {
+        "sr": "48k",
+        "weight_tensors": 725,
+        "official_vs_official_differ": 0,
+        "official_vs_ultra_differ": 0,
+        "logged_norms_equal": true
+      }
+    ]
+  }
+}

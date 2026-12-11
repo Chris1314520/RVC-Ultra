@@ -89,6 +89,7 @@ from train.losses import (
 )
 from train.mel_processing import mel_spectrogram_torch, spec_to_mel_torch
 from train.process_ckpt import savee
+from train import ultra_train
 
 global_step = 0
 
@@ -443,6 +444,7 @@ def train_and_evaluate(
             # wave_lengths = wave_lengths.cuda(rank, non_blocking=True)
 
         # Calculate
+        logging_step = ultra_train.logging_step(rank, global_step, hps.train.log_interval)
         with autocast(enabled=training_is_half):
             if hps.if_f0 == 1:
                 (
@@ -492,12 +494,13 @@ def train_and_evaluate(
             y_d_hat_r, y_d_hat_g, _, _ = net_d(wave, y_hat.detach())
             with autocast(enabled=False):
                 loss_disc, losses_disc_r, losses_disc_g = discriminator_loss(
-                    y_d_hat_r, y_d_hat_g
+                    y_d_hat_r, y_d_hat_g,
+                    details=ultra_train.loss_details(logging_step),
                 )
         optim_d.zero_grad()
         scaler.scale(loss_disc).backward()
         scaler.unscale_(optim_d)
-        grad_norm_d = commons.clip_grad_value_(net_d.parameters(), None)
+        grad_norm_d = ultra_train.grad_norm(net_d.parameters(), logging_step)
         scaler.step(optim_d)
 
         with autocast(enabled=training_is_half):
@@ -512,12 +515,12 @@ def train_and_evaluate(
         optim_g.zero_grad()
         scaler.scale(loss_gen_all).backward()
         scaler.unscale_(optim_g)
-        grad_norm_g = commons.clip_grad_value_(net_g.parameters(), None)
+        grad_norm_g = ultra_train.grad_norm(net_g.parameters(), logging_step)
         scaler.step(optim_g)
         scaler.update()
 
         if rank == 0:
-            if global_step % hps.train.log_interval == 0:
+            if logging_step:
                 lr = optim_g.param_groups[0]["lr"]
                 logger.info(
                     i18n("训练轮次：{} [{:.0f}%]").format(

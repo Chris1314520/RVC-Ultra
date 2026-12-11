@@ -4,6 +4,20 @@ RVC-Ultra follows [semantic versioning](https://semver.org/): a patch release ne
 official RVC's own run-to-run variation, a minor release adds speedups or switches, a major release moves to a
 new official RVC base.
 
+## 1.1.0 · 2026-12-11
+
+- Training: official RVC measures every parameter's gradient size and every discriminator loss on every
+  step, waiting for the GPU after each number (743 waits a step for a v2 model), although the numbers only
+  feed the log written once every `log_interval` steps. Ultra measures them, with the same official code,
+  only on the steps that write the log. The learned weights are identical to official bit for bit
+  (`tools/ultra_train_bench.py --verify`, 725 of 725 tensors at 40k and 48k); the logged values are the
+  same. `RVC_ULTRA=0` restores the official step.
+- `tools/ultra_train_bench.py`: verify mode, and step timing with official and Ultra steps alternating in
+  one process.
+
+Measured on an RTX 5060 Laptop GPU (8 GB), v2, batch 4, fp16: a training step ×1.19 at 40k and ×1.18 at 48k;
+`train/train.py` from scratch, epochs 2–12, ×1.14.
+
 ## 1.0.0 · 2026-12-11
 
 First release, based on official RVC WebUI `4338f12c3c` (2026-07-23).

@@ -12,7 +12,8 @@ def feature_loss(fmap_r, fmap_g):
     return loss * 2
 
 
-def discriminator_loss(disc_real_outputs, disc_generated_outputs):
+def discriminator_loss(disc_real_outputs, disc_generated_outputs, details=True):
+    """details=False keeps the per-discriminator losses on the device (no .item())."""
     loss = 0
     r_losses = []
     g_losses = []
@@ -22,8 +23,8 @@ def discriminator_loss(disc_real_outputs, disc_generated_outputs):
         r_loss = torch.mean((1 - dr) ** 2)
         g_loss = torch.mean(dg**2)
         loss += r_loss + g_loss
-        r_losses.append(r_loss.item())
-        g_losses.append(g_loss.item())
+        r_losses.append(r_loss.item() if details else r_loss)
+        g_losses.append(g_loss.item() if details else g_loss)
 
     return loss, r_losses, g_losses
 
