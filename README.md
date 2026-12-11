@@ -135,15 +135,6 @@ Speedups apply to offline conversion only; training, preprocessing and the realt
 
 ---
 
-## 作者 · Authors
-
-| | |
-|---|---|
-| **[Chris1314520](https://github.com/Chris1314520)** | 项目发起与验收 · project lead |
-| **Claude**（Anthropic） | 合著：推理加速、基准测试、提升单与文档 · co-author: speedups, benchmarks, docs |
-
-RVC 本身的作者见 [LICENSE](LICENSE) 与 [RVC Project](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI)。
-
 <div align="center">
 <sub>Built on the work of the RVC Project and its contributors · MIT</sub>
 </div>
