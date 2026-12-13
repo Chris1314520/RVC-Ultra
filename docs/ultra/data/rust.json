@@ -1,0 +1,85 @@
+{
+ "date": "2026-12-14",
+ "machine": "RTX 5060 Laptop GPU 8 GB",
+ "voice": "RVC official example youzhanv2-xi.pth with its index (anchun_added_IVF2695_Flat_nprobe_1_anchun_v2.index)",
+ "engines": {
+  "official": "Official RVC 2.3.260718 pipeline (RVC_ULTRA=0, CUDA Graph off), tools/py/ultra_time.py",
+  "ultra": "RVC-Ultra Python kernel (RVC_ULTRA=1), tools/py/ultra_time.py",
+  "rust": "rvc.exe convert (rust/), ONNX Runtime CUDA, fp16 HuBERT/RMVPE"
+ },
+ "method": {
+  "long": "120 s take, warm: runs after the first inside one process; Python times load+pipeline, Rust times decode+convert+write",
+  "short": "5 s take, warm: same",
+  "cold": "process start -> first 5 s file converted (imports, model loading, first run), wall clock",
+  "rounds": "2 rounds, engines interleaved in each round",
+  "official_long": "not run: on 8 GB the official pipeline spills a 120 s take out of VRAM into system memory"
+ },
+ "long_s": 120,
+ "short_s": 5,
+ "runs": {
+  "long": {
+   "ultra": [
+    3.629,
+    3.849,
+    4.239,
+    3.725,
+    3.813,
+    3.804
+   ],
+   "rust": [
+    2.341,
+    2.474,
+    2.576,
+    2.285,
+    2.503,
+    2.199
+   ]
+  },
+  "short": {
+   "official": [
+    0.844,
+    0.817,
+    0.784,
+    0.758,
+    0.672,
+    0.681,
+    0.68,
+    0.667
+   ],
+   "ultra": [
+    0.609,
+    0.546,
+    0.552,
+    0.555,
+    0.577,
+    0.63,
+    0.698,
+    0.771
+   ],
+   "rust": [
+    0.118,
+    0.121,
+    0.123,
+    0.124,
+    0.12,
+    0.124,
+    0.125,
+    0.124
+   ]
+  },
+  "cold": {
+   "official": [
+    12.557,
+    12.246
+   ],
+   "ultra": [
+    11.75,
+    10.599
+   ],
+   "rust": [
+    3.77,
+    3.191
+   ]
+  }
+ }
+}

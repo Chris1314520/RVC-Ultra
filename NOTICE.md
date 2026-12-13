@@ -15,6 +15,13 @@ Added: `infer/ultra.py`, `infer/rmvpe_native_stats.py`, `infer/module/center_hal
 `infer/vc/rvc_studio_kernels.dll` (built from `native/rvc-studio-kernels`), `native/`, `train/ultra_train.py`,
 `train/ultra_graphs.py`, `tools/ultra_*.py`, `docs/ultra/`.
 
+`rust/` (added in 2.0.0) is a new implementation in Rust of RVC-Ultra's conversion, written for this
+repository and released under the same MIT licence; its third-party crates keep their own licences (see
+`rust/Cargo.lock`). It loads Microsoft's ONNX Runtime (MIT) at run time; the repository does not include it.
+The release asset bundles ONNX Runtime 1.26 with its licence, and ONNX conversions of RVC's official HuBERT and
+RMVPE weights (unchanged values, MIT as distributed with RVC). `rust/templates` holds network structures with
+random weights, no voice.
+
 Authors of the RVC-Ultra changes: Chris1314520 and Claude (Anthropic).
 
 This repository contains no model weights, runtimes or voice models.

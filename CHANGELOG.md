@@ -2,7 +2,34 @@
 
 RVC-Ultra follows [semantic versioning](https://semver.org/): a patch release never changes output beyond
 official RVC's own run-to-run variation, a minor release adds speedups or switches, a major release moves to a
-new official RVC base.
+new official RVC base or adds a new engine.
+
+## 2.0.0 · 2026-12-14 · Rust 重写版 / Rust rewrite
+
+A second engine: `rust/`, offline conversion and real-time voice changing rewritten in Rust. The Python
+RVC-Ultra is unchanged from 1.1.0 and stays the way to train.
+
+- `rvc.exe` (about 5 MB) reads official `.pth` voices and `.index` files without Python or PyTorch. HuBERT,
+  RMVPE, the synthesizer and the vocoder run as ONNX models through ONNX Runtime (CUDA; DirectML and CPU
+  also run); every other step follows RVC-Ultra's Python: decoding, the high-pass filter, split points,
+  pitch post-processing, faiss index search, the NSF sine source, chunk joining, loudness mixing, 24-bit WAV.
+- `rvc convert` (files), `rvc live` (microphone to headphones), `rvc serve` and `rvc live-serve` (resident
+  engines speaking JSON lines, for front ends).
+- RMVPE split in two: the convolutions stay on the GPU, the BiGRU recurrence runs on the CPU (AVX2), where
+  its 12 000 sequential steps for 120 s of audio are cheaper.
+- Voices are loaded into 12 voice-free synthesizer templates (`rust/templates`, random weights), with
+  weight norm folded in the same order and precision as PyTorch.
+- Checked against RVC-Ultra stage by stage (`rvc-golden`, 4 real recordings): given Ultra's random noise and
+  pitch, the output is 3–6% of Ultra's own run-to-run log-mel distance away from Ultra's; with its own noise
+  it is as far from Ultra as Ultra is from itself (ratio 0.97–1.05).
+- Release asset `RVC-Ultra-2.0.0-rust-windows-x64.zip`: `rvc.exe`, ONNX Runtime 1.26 GPU, FP16 ONNX
+  HuBERT v1/v2 and split RMVPE converted from RVC's official weights, the templates. CUDA 12 and cuDNN 9 come
+  from an RVC runtime's PyTorch.
+
+Measured on an RTX 5060 Laptop GPU (8 GB), RVC's example voice with its index, two interleaved rounds: a 120 s
+take 2.41 s (Python Ultra 3.81 s), a 5 s take 0.12 s (official 0.72 s, Python Ultra 0.59 s), cold start to the
+first 5 s file 3.5 s (official 12.4 s, Python Ultra 11.2 s). Data in `docs/ultra/data/rust.json`, chart
+`docs/ultra/rust-engine.png`.
 
 ## 1.1.0 · 2026-12-11
 

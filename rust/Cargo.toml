@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+members = ["crates/rvc-core", "crates/rvc-engine", "crates/rvc-cli", "crates/rvc-audio", "crates/rvc-golden", "crates/rvc-voice", "crates/rvc-live"]
+
+[workspace.package]
+version = "2.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+rvc-core = { path = "crates/rvc-core" }
+rvc-engine = { path = "crates/rvc-engine" }
+rvc-audio = { path = "crates/rvc-audio" }
+rvc-voice = { path = "crates/rvc-voice" }
+rvc-live = { path = "crates/rvc-live" }
+cpal = "0.18"
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "cuda", "directml", "half", "api-19"] }
+half = "2"
+rustfft = "6"
+hound = "3.5"
+anyhow = "1"
+symphonia = { version = "0.6", default-features = false, features = ["aac", "adpcm", "alac", "caf", "flac", "isomp4", "mkv", "mp1", "mp2", "mp3", "ogg", "pcm", "vorbis", "wav", "aiff", "opt-simd"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

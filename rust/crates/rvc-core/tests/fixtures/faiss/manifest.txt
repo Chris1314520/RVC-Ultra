@@ -1,0 +1,10 @@
+ivf_v2_768 8
+ivf_v1_256 8
+ivf_nprobe4_32 8
+ivf_sparse_16 8
+ivf_nprobe_gt_nlist_16 8
+ivf_ties_24 8
+flat_ties_24 8
+flat_64 8
+idmap_flat_32 8
+idmap_ivf_32 8

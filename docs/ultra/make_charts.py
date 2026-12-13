@@ -20,6 +20,7 @@ BG, PANEL, GRID = "#0b0a1a", "#13112a", "#2a2650"
 TEXT, MUTED = "#ecebff", "#9d97d4"
 OFFICIAL, ULTRA, ACCENT = "#5b5a7a", "#38f0ff", "#ff4fd8"
 TRAINING = "#7dff9b"
+RUST = "#ff9f43"
 
 for name in ("Segoe UI", "Helvetica Neue", "Arial"):
     if any(f.name == name for f in font_manager.fontManager.ttflist):
@@ -285,6 +286,39 @@ def training(train):
     save(fig, "training.png")
 
 
+def rust_engine(rust):
+    med = statistics.median
+    runs = rust["runs"]
+    fig, axes = plt.subplots(1, 3, figsize=(13, 5.9))
+    fig.subplots_adjust(left=0.06, right=0.97, top=0.77, bottom=0.17, wspace=0.36)
+    title(fig, "RVC-Ultra 2.0 · the Rust rewrite",
+          f"rvc.exe vs the Python engines, same voice and index · rounds interleaved · bar = median · {rust['machine']} · {rust['date']}")
+    arms = [("official", "Official RVC", OFFICIAL), ("ultra", "RVC-Ultra\n(Python)", ULTRA), ("rust", "RVC-Ultra\n(Rust)", RUST)]
+    panels = [("long", f"{rust['long_s']} s take · warm"), ("short", f"{rust['short_s']} s take · warm"),
+              ("cold", f"Cold start → first {rust['short_s']} s file")]
+    for ax, (key, label) in zip(axes, panels):
+        shown = [(name, tick, color) for name, tick, color in arms if name in runs[key]]
+        top = 0
+        for x, (name, _, color) in enumerate(shown):
+            values = runs[key][name]
+            ax.scatter([x] * len(values), values, s=60, color=color, zorder=3, edgecolor=BG)
+            m = med(values)
+            ax.hlines(m, x - 0.25, x + 0.25, color=color, lw=3)
+            ax.text(x + 0.3, m, f"{m:.2f} s", va="center", color=color, fontweight="bold")
+            top = max(top, max(values))
+        slowest = med(runs[key]["official" if "official" in runs[key] else "ultra"])
+        base = "official" if "official" in runs[key] else "Python Ultra"
+        ax.set_title(f"{label}   ×{slowest / med(runs[key]['rust']):.1f} vs {base}", color=TEXT, fontsize=12.5, pad=10)
+        ax.set_xticks(range(len(shown)), [tick for _, tick, _ in shown], color=TEXT)
+        ax.set_xlim(-0.6, len(shown) - 0.2)
+        ax.set_ylabel("seconds")
+        ax.set_ylim(0, top * 1.2)
+        ax.grid(axis="x", visible=False)
+    fig.text(0.04, 0.02, f"Official RVC is left out of the {rust['long_s']} s panel: on 8 GB it spills that take out of VRAM into system memory.",
+             fontsize=10, color=MUTED)
+    save(fig, "rust-engine.png")
+
+
 def main():
     base, stages, bench = load("baseline.json"), load("stages.json"), load("workbench.json")
     graph, train = load("default_graph.json"), load("training.json")
@@ -295,6 +329,7 @@ def main():
     usage(stages, bench)
     quality(base)
     training(train)
+    rust_engine(load("rust.json"))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,17 @@
+[package]
+name = "rvc-audio"
+description = "RVC's audio file IO and sample-rate conversion in Rust: symphonia/ffmpeg decode, torchaudio-compatible resampler, 16/24-bit and float WAV output. Pure CPU."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+symphonia.workspace = true
+rvc-core.workspace = true
+half.workspace = true
+anyhow.workspace = true
+
+[dev-dependencies]
+hound.workspace = true
+serde_json.workspace = true

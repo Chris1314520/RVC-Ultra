@@ -1,0 +1,19 @@
+[package]
+name = "rvc-live"
+description = "Real-time voice conversion: RVC-Ultra's block-by-block path (rolling buffer, pitch cache, SOLA crossfade), microphone and speaker through cpal, and a file simulation of the same path."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rvc-core.workspace = true
+rvc-engine.workspace = true
+rvc-audio.workspace = true
+rvc-voice.workspace = true
+cpal.workspace = true
+anyhow.workspace = true
+
+[dev-dependencies]
+half.workspace = true
+ort.workspace = true

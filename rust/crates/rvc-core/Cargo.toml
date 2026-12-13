@@ -1,0 +1,13 @@
+[package]
+name = "rvc-core"
+description = "RVC's signal processing in Rust: audio, filters, mel, pitch decoding, chunking, index mixing. No GPU, no ML runtime."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+half.workspace = true
+rustfft.workspace = true
+hound.workspace = true
+anyhow.workspace = true

@@ -1,0 +1,454 @@
+{
+ "mode": "fixtures",
+ "files": [
+  {
+   "name": "wav16_44100_2ch",
+   "file": "src/wav16_44100_2ch.wav",
+   "format": "wav16",
+   "rate": 44100,
+   "channels": 2,
+   "native": {
+    "file": "wav16_44100_2ch.native.npy",
+    "rate": 44100
+   },
+   "ffnative": {
+    "file": "wav16_44100_2ch.ffnative.npy",
+    "rate": 44100
+   },
+   "ua16k_backend": "torchaudio",
+   "ua16k": {
+    "file": "wav16_44100_2ch.ua16k.npy"
+   },
+   "cpu16k": {
+    "file": "wav16_44100_2ch.cpu16k.npy"
+   }
+  },
+  {
+   "name": "wavf32_48000_1ch",
+   "file": "src/wavf32_48000_1ch.wav",
+   "format": "wavf32",
+   "rate": 48000,
+   "channels": 1,
+   "native": {
+    "file": "wavf32_48000_1ch.native.npy",
+    "rate": 48000
+   },
+   "ffnative": {
+    "file": "wavf32_48000_1ch.ffnative.npy",
+    "rate": 48000
+   },
+   "ua16k_backend": "torchaudio",
+   "ua16k": {
+    "file": "wavf32_48000_1ch.ua16k.npy"
+   },
+   "cpu16k": {
+    "file": "wavf32_48000_1ch.cpu16k.npy"
+   }
+  },
+  {
+   "name": "wav24_22050_1ch",
+   "file": "src/wav24_22050_1ch.wav",
+   "format": "wav24",
+   "rate": 22050,
+   "channels": 1,
+   "native": {
+    "file": "wav24_22050_1ch.native.npy",
+    "rate": 22050
+   },
+   "ffnative": {
+    "file": "wav24_22050_1ch.ffnative.npy",
+    "rate": 22050
+   },
+   "ua16k_backend": "torchaudio",
+   "ua16k": {
+    "file": "wav24_22050_1ch.ua16k.npy"
+   },
+   "cpu16k": {
+    "file": "wav24_22050_1ch.cpu16k.npy"
+   }
+  },
+  {
+   "name": "flac_32000_2ch",
+   "file": "src/flac_32000_2ch.flac",
+   "format": "flac",
+   "rate": 32000,
+   "channels": 2,
+   "native": {
+    "file": "flac_32000_2ch.native.npy",
+    "rate": 32000
+   },
+   "ffnative": {
+    "file": "flac_32000_2ch.ffnative.npy",
+    "rate": 32000
+   },
+   "ua16k_backend": "torchaudio",
+   "ua16k": {
+    "file": "flac_32000_2ch.ua16k.npy"
+   },
+   "cpu16k": {
+    "file": "flac_32000_2ch.cpu16k.npy"
+   }
+  },
+  {
+   "name": "aiff_16000_1ch",
+   "file": "src/aiff_16000_1ch.aif",
+   "format": "aiff",
+   "rate": 16000,
+   "channels": 1,
+   "native": {
+    "file": "aiff_16000_1ch.native.npy",
+    "rate": 16000
+   },
+   "ffnative": {
+    "file": "aiff_16000_1ch.ffnative.npy",
+    "rate": 16000
+   },
+   "ua16k_backend": "torchaudio",
+   "ua16k": {
+    "file": "aiff_16000_1ch.ua16k.npy"
+   },
+   "cpu16k": {
+    "file": "aiff_16000_1ch.cpu16k.npy"
+   }
+  },
+  {
+   "name": "mp3_44100_2ch",
+   "file": "src/mp3_44100_2ch.mp3",
+   "format": "mp3",
+   "rate": 44100,
+   "channels": 2,
+   "native": {
+    "file": "mp3_44100_2ch.native.npy",
+    "rate": 44100
+   },
+   "ffnative": {
+    "file": "mp3_44100_2ch.ffnative.npy",
+    "rate": 44100
+   },
+   "ua16k_backend": "torchaudio",
+   "ua16k": {
+    "file": "mp3_44100_2ch.ua16k.npy"
+   },
+   "cpu16k": {
+    "file": "mp3_44100_2ch.cpu16k.npy"
+   }
+  },
+  {
+   "name": "ogg_48000_2ch",
+   "file": "src/ogg_48000_2ch.ogg",
+   "format": "ogg",
+   "rate": 48000,
+   "channels": 2,
+   "native": {
+    "file": "ogg_48000_2ch.native.npy",
+    "rate": 48000
+   },
+   "ffnative": {
+    "file": "ogg_48000_2ch.ffnative.npy",
+    "rate": 48000
+   },
+   "ua16k_backend": "torchaudio",
+   "ua16k": {
+    "file": "ogg_48000_2ch.ua16k.npy"
+   },
+   "cpu16k": {
+    "file": "ogg_48000_2ch.cpu16k.npy"
+   }
+  },
+  {
+   "name": "m4a_44100_2ch",
+   "file": "src/m4a_44100_2ch.m4a",
+   "format": "m4a",
+   "rate": 44100,
+   "channels": 2,
+   "native": {
+    "error": "LibsndfileError: Error opening 'crates\\\\rvc-audio\\\\tests\\\\fixtures\\\\src\\\\m4a_44100_2ch.m4a': Format not recognised."
+   },
+   "ffnative": {
+    "file": "m4a_44100_2ch.ffnative.npy",
+    "rate": 44100
+   },
+   "ua16k_backend": "ffmpeg_fallback",
+   "ua16k": {
+    "file": "m4a_44100_2ch.ua16k.npy"
+   },
+   "cpu16k": {
+    "file": "m4a_44100_2ch.cpu16k.npy"
+   }
+  },
+  {
+   "name": "opus_48000_1ch",
+   "file": "src/opus_48000_1ch.opus",
+   "format": "opus",
+   "rate": 48000,
+   "channels": 1,
+   "native": {
+    "file": "opus_48000_1ch.native.npy",
+    "rate": 48000
+   },
+   "ffnative": {
+    "file": "opus_48000_1ch.ffnative.npy",
+    "rate": 48000
+   },
+   "ua16k_backend": "torchaudio",
+   "ua16k": {
+    "file": "opus_48000_1ch.ua16k.npy"
+   },
+   "cpu16k": {
+    "file": "opus_48000_1ch.cpu16k.npy"
+   }
+  },
+  {
+   "name": "mp4_48000_2ch",
+   "file": "src/mp4_48000_2ch.mp4",
+   "format": "mp4",
+   "rate": 48000,
+   "channels": 2,
+   "native": {
+    "error": "LibsndfileError: Error opening 'crates\\\\rvc-audio\\\\tests\\\\fixtures\\\\src\\\\mp4_48000_2ch.mp4': Format not recognised."
+   },
+   "ffnative": {
+    "file": "mp4_48000_2ch.ffnative.npy",
+    "rate": 48000
+   },
+   "ua16k_backend": "ffmpeg_fallback",
+   "ua16k": {
+    "file": "mp4_48000_2ch.ua16k.npy"
+   },
+   "cpu16k": {
+    "file": "mp4_48000_2ch.cpu16k.npy"
+   }
+  }
+ ],
+ "audio_dtype": "torch.float16",
+ "resample": [
+  {
+   "name": "r22050_16000",
+   "orig": 22050,
+   "new": 16000,
+   "x": "r22050_16000.x.npy",
+   "r32": "r22050_16000.r32.npy",
+   "r32cuda": "r22050_16000.r32cuda.npy",
+   "r16": "r22050_16000.r16.npy",
+   "mean16": "r22050_16000.mean16.npy"
+  },
+  {
+   "name": "r44100_16000",
+   "orig": 44100,
+   "new": 16000,
+   "x": "r44100_16000.x.npy",
+   "r32": "r44100_16000.r32.npy",
+   "r32cuda": "r44100_16000.r32cuda.npy",
+   "r16": "r44100_16000.r16.npy",
+   "mean16": "r44100_16000.mean16.npy"
+  },
+  {
+   "name": "r48000_16000",
+   "orig": 48000,
+   "new": 16000,
+   "x": "r48000_16000.x.npy",
+   "r32": "r48000_16000.r32.npy",
+   "r32cuda": "r48000_16000.r32cuda.npy",
+   "r16": "r48000_16000.r16.npy",
+   "mean16": "r48000_16000.mean16.npy",
+   "k32": "r48000_16000.k32.npy",
+   "k16": "r48000_16000.k16.npy",
+   "width": 19,
+   "width16": 19
+  },
+  {
+   "name": "r16000_44100",
+   "orig": 16000,
+   "new": 44100,
+   "x": "r16000_44100.x.npy",
+   "r32": "r16000_44100.r32.npy",
+   "r32cuda": "r16000_44100.r32cuda.npy",
+   "r16": "r16000_44100.r16.npy",
+   "mean16": "r16000_44100.mean16.npy"
+  },
+  {
+   "name": "r8000_16000",
+   "orig": 8000,
+   "new": 16000,
+   "x": "r8000_16000.x.npy",
+   "r32": "r8000_16000.r32.npy",
+   "r32cuda": "r8000_16000.r32cuda.npy",
+   "r16": "r8000_16000.r16.npy",
+   "mean16": "r8000_16000.mean16.npy",
+   "k32": "r8000_16000.k32.npy",
+   "k16": "r8000_16000.k16.npy",
+   "width": 7,
+   "width16": 7
+  }
+ ],
+ "means": [
+  {
+   "channels": 2,
+   "x": "mean2.x.npy",
+   "m16": "mean2.m16.npy",
+   "m32": "mean2.m32.npy"
+  },
+  {
+   "channels": 3,
+   "x": "mean3.x.npy",
+   "m16": "mean3.m16.npy",
+   "m32": "mean3.m32.npy"
+  },
+  {
+   "channels": 4,
+   "x": "mean4.x.npy",
+   "m16": "mean4.m16.npy",
+   "m32": "mean4.m32.npy"
+  },
+  {
+   "channels": 6,
+   "x": "mean6.x.npy",
+   "m16": "mean6.m16.npy",
+   "m32": "mean6.m32.npy"
+  }
+ ],
+ "write": {
+  "input": "probe.f32.npy",
+  "rate": 44100,
+  "files": [
+   {
+    "file": "probe_PCM_24_f32.wav",
+    "subtype": "PCM_24",
+    "dtype": "f32"
+   },
+   {
+    "file": "probe_PCM_24_f64.wav",
+    "subtype": "PCM_24",
+    "dtype": "f64"
+   },
+   {
+    "file": "probe_PCM_24_f32x2.wav",
+    "subtype": "PCM_24",
+    "dtype": "f32x2"
+   },
+   {
+    "file": "probe_PCM_16_f32.wav",
+    "subtype": "PCM_16",
+    "dtype": "f32"
+   },
+   {
+    "file": "probe_PCM_16_f64.wav",
+    "subtype": "PCM_16",
+    "dtype": "f64"
+   },
+   {
+    "file": "probe_PCM_16_f32x2.wav",
+    "subtype": "PCM_16",
+    "dtype": "f32x2"
+   },
+   {
+    "file": "probe_FLOAT_f32.wav",
+    "subtype": "FLOAT",
+    "dtype": "f32"
+   },
+   {
+    "file": "probe_FLOAT_f64.wav",
+    "subtype": "FLOAT",
+    "dtype": "f64"
+   },
+   {
+    "file": "probe_FLOAT_f32x2.wav",
+    "subtype": "FLOAT",
+    "dtype": "f32x2"
+   },
+   {
+    "file": "probe_PCM_24_f32.flac",
+    "subtype": "PCM_24",
+    "dtype": "f32"
+   },
+   {
+    "file": "probe_PCM_24_i16.wav",
+    "subtype": "PCM_24",
+    "dtype": "i16"
+   }
+  ],
+  "i16_input": "probe.i16.npy"
+ },
+ "rules": [
+  {
+   "name": "peak0",
+   "peak": 0.0,
+   "input": "peak0.in.npy",
+   "int16": "peak0.int16.npy",
+   "pcm24f": "peak0.pcm24f.npy",
+   "norm95": "peak0.norm95.npy"
+  },
+  {
+   "name": "peak1",
+   "peak": 0.0001,
+   "input": "peak1.in.npy",
+   "int16": "peak1.int16.npy",
+   "pcm24f": "peak1.pcm24f.npy",
+   "norm95": "peak1.norm95.npy"
+  },
+  {
+   "name": "peak2",
+   "peak": 0.3,
+   "input": "peak2.in.npy",
+   "int16": "peak2.int16.npy",
+   "pcm24f": "peak2.pcm24f.npy",
+   "norm95": "peak2.norm95.npy"
+  },
+  {
+   "name": "peak3",
+   "peak": 0.95,
+   "input": "peak3.in.npy",
+   "int16": "peak3.int16.npy",
+   "pcm24f": "peak3.pcm24f.npy",
+   "norm95": "peak3.norm95.npy"
+  },
+  {
+   "name": "peak4",
+   "peak": 0.99,
+   "input": "peak4.in.npy",
+   "int16": "peak4.int16.npy",
+   "pcm24f": "peak4.pcm24f.npy",
+   "norm95": "peak4.norm95.npy"
+  },
+  {
+   "name": "peak5",
+   "peak": 0.995,
+   "input": "peak5.in.npy",
+   "int16": "peak5.int16.npy",
+   "pcm24f": "peak5.pcm24f.npy",
+   "norm95": "peak5.norm95.npy"
+  },
+  {
+   "name": "peak6",
+   "peak": 1.0,
+   "input": "peak6.in.npy",
+   "int16": "peak6.int16.npy",
+   "pcm24f": "peak6.pcm24f.npy",
+   "norm95": "peak6.norm95.npy"
+  },
+  {
+   "name": "peak7",
+   "peak": 1.0001,
+   "input": "peak7.in.npy",
+   "int16": "peak7.int16.npy",
+   "pcm24f": "peak7.pcm24f.npy",
+   "norm95": "peak7.norm95.npy"
+  },
+  {
+   "name": "peak8",
+   "peak": 1.7,
+   "input": "peak8.in.npy",
+   "int16": "peak8.int16.npy",
+   "pcm24f": "peak8.pcm24f.npy",
+   "norm95": "peak8.norm95.npy"
+  },
+  {
+   "name": "peak9",
+   "peak": 5.0,
+   "input": "peak9.in.npy",
+   "int16": "peak9.int16.npy",
+   "pcm24f": "peak9.pcm24f.npy",
+   "norm95": "peak9.norm95.npy"
+  }
+ ]
+}

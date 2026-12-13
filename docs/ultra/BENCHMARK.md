@@ -120,6 +120,27 @@ Ultra 和官方的差别，与官方自己跑两次的差别一样大，也就�
 - **没变的**：模型结构、损失、优化器、精度、底模、数据处理都和官方一样。写日志的那一步照官方方式测量（每 200 步多花一点时间，已经算在整轮里）。
 - **试过但没用的**：判别器把真、假音频合成一批（反而更慢）；推理用的通道在后卷积（训练里在误差范围内）；融合版 AdamW、bf16（没有稳定收益）。
 
+## 6. Rust 重写版 · The Rust rewrite
+
+<img src="rust-engine.png" width="100%">
+
+**测试机**：同上，2026-12-14。**素材**：RVC 官方示例音色 `youzhanv2-xi` 和它的索引；一段 120 秒的真实录音，以及从中截出的 5 秒。**怎么比**：三种引擎在每一轮里交替跑，共两轮。
+
+| | 官方 RVC | Ultra（Python） | Ultra（Rust） | Rust 倍数 |
+|---|---:|---:|---:|---:|
+| 120 秒录音（程序已打开，每轮 3 次） | — | 3.81 s | **2.41 s** | 比 Python 版 ×1.58 |
+| 5 秒录音（程序已打开，每轮 4 次） | 0.72 s | 0.59 s | **0.12 s** | 比官方 ×5.8，比 Python 版 ×4.8 |
+| 冷启动：开程序到转完第一段 5 秒 | 12.4 s | 11.2 s | **3.5 s** | 比官方 ×3.6 |
+
+- “程序已打开”不算每个进程的第一次转换（加载模型、显卡预热）。
+- Rust 计的时间包括读文件和写文件；Python 两种只算读文件和转换，所以对 Rust 更严格。
+- 官方 RVC 没有测 120 秒：8 GB 显存放不下这一段，会溢出到内存。
+- 原始数据在 [`data/rust.json`](data/rust.json)。
+
+**声音**：和 Ultra 逐环节对照（`rust/crates/rvc-golden`，4 段真实录音）。注入 Ultra 的随机噪声和音高时，整条输出和 Ultra 的 log-mel 差只有 Ultra 自己跑两次之差的 3–6%；用 Rust 自己的噪声时，和 Ultra 的距离与 Ultra 跑两次的距离相同（比值 0.97–1.05）。
+
+Same machine, 2026-12-14; RVC's example voice `youzhanv2-xi` with its index; a 120 s real recording and a 5 s cut of it; the three engines interleaved in each of two rounds. Warm takes leave out each process's first run; Rust's times include file reading and writing, Python's only reading. Official RVC was not run on the 120 s take, which spills out of 8 GB of VRAM. Sound: given Ultra's noise and pitch, Rust is 3–6% of Ultra's own run-to-run log-mel distance away; with its own noise, as far from Ultra as Ultra is from itself.
+
 ## 自己测一遍
 
 ```powershell
@@ -148,4 +169,5 @@ runtime\python.exe tools\ultra_train_bench.py --sr 48k --rounds 30
 - 预处理（切片、提取音高和内容特征、建索引）：和官方完全一样。
 - 多显卡训练、CPU 训练：没有实测。多显卡时上面第 2、3 条自动不用，保持官方做法；CPU 上不用 CUDA Graph，本来也不用等显卡，提速会很小。
 - 训练里的 CUDA Graph 只在这块 RTX 5060 Laptop、PyTorch 2.7.1 上实测过；别的显卡或版本录不了时会自动退回普通训练（见上）。
+- Rust 版：只在 CUDA 上测了速度；`--device dml`（AMD、Intel 显卡）和 `cpu` 能跑，没有测速度。
 - CPU、AMD、Intel 显卡：这些设备上 Ultra 的 CUDA 专用加速（声码器、RMVPE、显存复用）会自动关闭，没有实测。

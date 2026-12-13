@@ -1,0 +1,1840 @@
+{
+"generator": "tools/py/golden_post.py",
+"versions": {
+"python": "3.12.10",
+"numpy": "1.26.4",
+"scipy": "1.17.1",
+"librosa": "0.10.2.post1",
+"torch": "2.7.1+cu128"
+},
+"constants": {
+"butter_b": [
+"0x1.f09eae82f17f2p-1",
+"-0x1.36632d11d6ef7p+2",
+"0x1.36632d11d6ef7p+3",
+"-0x1.36632d11d6ef7p+3",
+"0x1.36632d11d6ef7p+2",
+"-0x1.f09eae82f17f2p-1"
+],
+"butter_a": [
+"0x1.0000000000000p+0",
+"-0x1.3c189b160d9bbp+2",
+"0x1.38406b02c5ae9p+3",
+"-0x1.347726c291cb2p+3",
+"0x1.30bc870194e75p+2",
+"-0x1.e1b3a34ba432ap-1"
+],
+"lfilter_zi": [
+"-0x1.f09ea8f571c2ap-1",
+"0x1.f09ea90b1f209p+1",
+"-0x1.7476fed844eecp+2",
+"0x1.f09ea9352b476p+1",
+"-0x1.f09ea94990411p-1"
+],
+"padlen": 18,
+"f0_mel_min": "0x1.370515d9beb10p+6",
+"f0_mel_max": "0x1.0a1a207dfdbe5p+10",
+"librosa_rms_defaults": {
+"center": true,
+"pad_mode": "constant",
+"dtype": "float32"
+}
+},
+"highpass": [
+{
+"name": "sine100",
+"note": "passband",
+"input": {
+"file": "hp_sine100_in.bin",
+"dtype": "f32",
+"len": 3000
+},
+"expect_error": false,
+"output": {
+"file": "hp_sine100_out.bin",
+"dtype": "f64",
+"len": 3000
+}
+},
+{
+"name": "sine30",
+"note": "stopband, low",
+"input": {
+"file": "hp_sine30_in.bin",
+"dtype": "f32",
+"len": 3000
+},
+"expect_error": false,
+"output": {
+"file": "hp_sine30_out.bin",
+"dtype": "f64",
+"len": 3000
+}
+},
+{
+"name": "sine48",
+"note": "at the cut-off",
+"input": {
+"file": "hp_sine48_in.bin",
+"dtype": "f32",
+"len": 3000
+},
+"expect_error": false,
+"output": {
+"file": "hp_sine48_out.bin",
+"dtype": "f64",
+"len": 3000
+}
+},
+{
+"name": "mix",
+"note": "hum + tone + noise",
+"input": {
+"file": "hp_mix_in.bin",
+"dtype": "f32",
+"len": 3000
+},
+"expect_error": false,
+"output": {
+"file": "hp_mix_out.bin",
+"dtype": "f64",
+"len": 3000
+}
+},
+{
+"name": "dc_offset",
+"note": "constant offset: initial conditions from the edge sample",
+"input": {
+"file": "hp_dc_offset_in.bin",
+"dtype": "f32",
+"len": 3000
+},
+"expect_error": false,
+"output": {
+"file": "hp_dc_offset_out.bin",
+"dtype": "f64",
+"len": 3000
+}
+},
+{
+"name": "step",
+"note": "edge sample is non-zero, then a jump",
+"input": {
+"file": "hp_step_in.bin",
+"dtype": "f32",
+"len": 3000
+},
+"expect_error": false,
+"output": {
+"file": "hp_step_out.bin",
+"dtype": "f64",
+"len": 3000
+}
+},
+{
+"name": "noise",
+"note": "white noise",
+"input": {
+"file": "hp_noise_in.bin",
+"dtype": "f32",
+"len": 4000
+},
+"expect_error": false,
+"output": {
+"file": "hp_noise_out.bin",
+"dtype": "f64",
+"len": 4000
+}
+},
+{
+"name": "const",
+"note": "constant input: only the zi residue is left",
+"input": {
+"file": "hp_const_in.bin",
+"dtype": "f32",
+"len": 500
+},
+"expect_error": false,
+"output": {
+"file": "hp_const_out.bin",
+"dtype": "f64",
+"len": 500
+}
+},
+{
+"name": "silence",
+"note": "all zeros",
+"input": {
+"file": "hp_silence_in.bin",
+"dtype": "f32",
+"len": 2000
+},
+"expect_error": false,
+"output": {
+"file": "hp_silence_out.bin",
+"dtype": "f64",
+"len": 2000
+}
+},
+{
+"name": "ramp",
+"note": "slow ramp, large edge values",
+"input": {
+"file": "hp_ramp_in.bin",
+"dtype": "f32",
+"len": 2000
+},
+"expect_error": false,
+"output": {
+"file": "hp_ramp_out.bin",
+"dtype": "f64",
+"len": 2000
+}
+},
+{
+"name": "long",
+"note": "long recursion run",
+"input": {
+"file": "hp_long_in.bin",
+"dtype": "f32",
+"len": 6000
+},
+"expect_error": false,
+"output": {
+"file": "hp_long_out.bin",
+"dtype": "f64",
+"len": 6000
+}
+},
+{
+"name": "tiny_amp",
+"note": "very small values",
+"input": {
+"file": "hp_tiny_amp_in.bin",
+"dtype": "f32",
+"len": 2000
+},
+"expect_error": false,
+"output": {
+"file": "hp_tiny_amp_out.bin",
+"dtype": "f64",
+"len": 2000
+}
+},
+{
+"name": "loud",
+"note": "above full scale",
+"input": {
+"file": "hp_loud_in.bin",
+"dtype": "f32",
+"len": 2000
+},
+"expect_error": false,
+"output": {
+"file": "hp_loud_out.bin",
+"dtype": "f64",
+"len": 2000
+}
+},
+{
+"name": "len19",
+"note": "just above padlen",
+"input": {
+"file": "hp_len19_in.bin",
+"dtype": "f32",
+"len": 19
+},
+"expect_error": false,
+"output": {
+"file": "hp_len19_out.bin",
+"dtype": "f64",
+"len": 19
+}
+},
+{
+"name": "len20",
+"note": "short",
+"input": {
+"file": "hp_len20_in.bin",
+"dtype": "f32",
+"len": 20
+},
+"expect_error": false,
+"output": {
+"file": "hp_len20_out.bin",
+"dtype": "f64",
+"len": 20
+}
+},
+{
+"name": "len25",
+"note": "short",
+"input": {
+"file": "hp_len25_in.bin",
+"dtype": "f32",
+"len": 25
+},
+"expect_error": false,
+"output": {
+"file": "hp_len25_out.bin",
+"dtype": "f64",
+"len": 25
+}
+},
+{
+"name": "len40",
+"note": "short",
+"input": {
+"file": "hp_len40_in.bin",
+"dtype": "f32",
+"len": 40
+},
+"expect_error": false,
+"output": {
+"file": "hp_len40_out.bin",
+"dtype": "f64",
+"len": 40
+}
+},
+{
+"name": "len100",
+"note": "short",
+"input": {
+"file": "hp_len100_in.bin",
+"dtype": "f32",
+"len": 100
+},
+"expect_error": false,
+"output": {
+"file": "hp_len100_out.bin",
+"dtype": "f64",
+"len": 100
+}
+},
+{
+"name": "len0",
+"note": "scipy raises ValueError",
+"input": {
+"file": "hp_len0_in.bin",
+"dtype": "f32",
+"len": 0
+},
+"expect_error": true,
+"error": "The length of the input vector x must be greater than padlen, which is 18."
+},
+{
+"name": "len1",
+"note": "scipy raises ValueError",
+"input": {
+"file": "hp_len1_in.bin",
+"dtype": "f32",
+"len": 1
+},
+"expect_error": true,
+"error": "The length of the input vector x must be greater than padlen, which is 18."
+},
+{
+"name": "len2",
+"note": "scipy raises ValueError",
+"input": {
+"file": "hp_len2_in.bin",
+"dtype": "f32",
+"len": 2
+},
+"expect_error": true,
+"error": "The length of the input vector x must be greater than padlen, which is 18."
+},
+{
+"name": "len5",
+"note": "scipy raises ValueError",
+"input": {
+"file": "hp_len5_in.bin",
+"dtype": "f32",
+"len": 5
+},
+"expect_error": true,
+"error": "The length of the input vector x must be greater than padlen, which is 18."
+},
+{
+"name": "len17",
+"note": "scipy raises ValueError",
+"input": {
+"file": "hp_len17_in.bin",
+"dtype": "f32",
+"len": 17
+},
+"expect_error": true,
+"error": "The length of the input vector x must be greater than padlen, which is 18."
+},
+{
+"name": "len18",
+"note": "scipy raises ValueError",
+"input": {
+"file": "hp_len18_in.bin",
+"dtype": "f32",
+"len": 18
+},
+"expect_error": true,
+"error": "The length of the input vector x must be greater than padlen, which is 18."
+}
+],
+"reflect_pad": [
+{
+"name": "basic",
+"x": {
+"file": "rp_basic_x.bin",
+"dtype": "f64",
+"len": 10
+},
+"left": 3,
+"right": 4,
+"expect_error": false,
+"output": {
+"file": "rp_basic_y.bin",
+"dtype": "f64",
+"len": 17
+}
+},
+{
+"name": "window",
+"x": {
+"file": "rp_window_x.bin",
+"dtype": "f64",
+"len": 1000
+},
+"left": 80,
+"right": 80,
+"expect_error": false,
+"output": {
+"file": "rp_window_y.bin",
+"dtype": "f64",
+"len": 1160
+}
+},
+{
+"name": "tpad",
+"x": {
+"file": "rp_tpad_x.bin",
+"dtype": "f64",
+"len": 300
+},
+"left": 2000,
+"right": 2000,
+"expect_error": false,
+"output": {
+"file": "rp_tpad_y.bin",
+"dtype": "f64",
+"len": 4300
+}
+},
+{
+"name": "long_pad",
+"x": {
+"file": "rp_long_pad_x.bin",
+"dtype": "f64",
+"len": 5
+},
+"left": 20,
+"right": 17,
+"expect_error": false,
+"output": {
+"file": "rp_long_pad_y.bin",
+"dtype": "f64",
+"len": 42
+}
+},
+{
+"name": "longer_pad",
+"x": {
+"file": "rp_longer_pad_x.bin",
+"dtype": "f64",
+"len": 3
+},
+"left": 100,
+"right": 0,
+"expect_error": false,
+"output": {
+"file": "rp_longer_pad_y.bin",
+"dtype": "f64",
+"len": 103
+}
+},
+{
+"name": "pad2",
+"x": {
+"file": "rp_pad2_x.bin",
+"dtype": "f64",
+"len": 2
+},
+"left": 7,
+"right": 9,
+"expect_error": false,
+"output": {
+"file": "rp_pad2_y.bin",
+"dtype": "f64",
+"len": 18
+}
+},
+{
+"name": "pad2_big",
+"x": {
+"file": "rp_pad2_big_x.bin",
+"dtype": "f64",
+"len": 2
+},
+"left": 33,
+"right": 41,
+"expect_error": false,
+"output": {
+"file": "rp_pad2_big_y.bin",
+"dtype": "f64",
+"len": 76
+}
+},
+{
+"name": "len3",
+"x": {
+"file": "rp_len3_x.bin",
+"dtype": "f64",
+"len": 3
+},
+"left": 10,
+"right": 10,
+"expect_error": false,
+"output": {
+"file": "rp_len3_y.bin",
+"dtype": "f64",
+"len": 23
+}
+},
+{
+"name": "exact",
+"x": {
+"file": "rp_exact_x.bin",
+"dtype": "f64",
+"len": 6
+},
+"left": 5,
+"right": 5,
+"expect_error": false,
+"output": {
+"file": "rp_exact_y.bin",
+"dtype": "f64",
+"len": 16
+}
+},
+{
+"name": "exact_plus1",
+"x": {
+"file": "rp_exact_plus1_x.bin",
+"dtype": "f64",
+"len": 6
+},
+"left": 6,
+"right": 6,
+"expect_error": false,
+"output": {
+"file": "rp_exact_plus1_y.bin",
+"dtype": "f64",
+"len": 18
+}
+},
+{
+"name": "right_only",
+"x": {
+"file": "rp_right_only_x.bin",
+"dtype": "f64",
+"len": 7
+},
+"left": 0,
+"right": 5,
+"expect_error": false,
+"output": {
+"file": "rp_right_only_y.bin",
+"dtype": "f64",
+"len": 12
+}
+},
+{
+"name": "left_only",
+"x": {
+"file": "rp_left_only_x.bin",
+"dtype": "f64",
+"len": 7
+},
+"left": 5,
+"right": 0,
+"expect_error": false,
+"output": {
+"file": "rp_left_only_y.bin",
+"dtype": "f64",
+"len": 12
+}
+},
+{
+"name": "none",
+"x": {
+"file": "rp_none_x.bin",
+"dtype": "f64",
+"len": 4
+},
+"left": 0,
+"right": 0,
+"expect_error": false,
+"output": {
+"file": "rp_none_x.bin",
+"dtype": "f64",
+"len": 4
+}
+},
+{
+"name": "singleton",
+"x": {
+"file": "rp_singleton_x.bin",
+"dtype": "f64",
+"len": 1
+},
+"left": 4,
+"right": 5,
+"expect_error": false,
+"output": {
+"file": "rp_singleton_y.bin",
+"dtype": "f64",
+"len": 10
+}
+},
+{
+"name": "singleton_left",
+"x": {
+"file": "rp_singleton_left_x.bin",
+"dtype": "f64",
+"len": 1
+},
+"left": 3,
+"right": 0,
+"expect_error": false,
+"output": {
+"file": "rp_singleton_left_y.bin",
+"dtype": "f64",
+"len": 4
+}
+},
+{
+"name": "empty_nopad",
+"x": {
+"file": "rp_empty_nopad_x.bin",
+"dtype": "f64",
+"len": 0
+},
+"left": 0,
+"right": 0,
+"expect_error": false,
+"output": {
+"file": "rp_empty_nopad_x.bin",
+"dtype": "f64",
+"len": 0
+}
+},
+{
+"name": "empty_pad",
+"x": {
+"file": "rp_empty_nopad_x.bin",
+"dtype": "f64",
+"len": 0
+},
+"left": 2,
+"right": 2,
+"expect_error": true,
+"error": "can't extend empty axis 0 using modes other than 'constant' or 'empty'"
+},
+{
+"name": "asym",
+"x": {
+"file": "rp_asym_x.bin",
+"dtype": "f64",
+"len": 17
+},
+"left": 40,
+"right": 3,
+"expect_error": false,
+"output": {
+"file": "rp_asym_y.bin",
+"dtype": "f64",
+"len": 60
+}
+},
+{
+"name": "asym2",
+"x": {
+"file": "rp_asym2_x.bin",
+"dtype": "f64",
+"len": 17
+},
+"left": 3,
+"right": 71,
+"expect_error": false,
+"output": {
+"file": "rp_asym2_y.bin",
+"dtype": "f64",
+"len": 91
+}
+}
+],
+"f0": [
+{
+"name": "mixed_k0",
+"note": "random voiced/unvoiced gaps",
+"up_key": 0.0,
+"f0": {
+"file": "f0_mixed_k0_in.bin",
+"dtype": "f64",
+"len": 400
+},
+"interp": {
+"file": "f0_mixed_k0_interp.bin",
+"dtype": "f64",
+"len": 400
+},
+"coarse": {
+"file": "f0_mixed_k0_coarse.bin",
+"dtype": "i32",
+"len": 400
+},
+"f0bak": {
+"file": "f0_mixed_k0_bak.bin",
+"dtype": "f32",
+"len": 400
+}
+},
+{
+"name": "mixed_k5",
+"note": "random voiced/unvoiced gaps",
+"up_key": 5.0,
+"f0": {
+"file": "f0_mixed_k0_in.bin",
+"dtype": "f64",
+"len": 400
+},
+"interp": {
+"file": "f0_mixed_k0_interp.bin",
+"dtype": "f64",
+"len": 400
+},
+"coarse": {
+"file": "f0_mixed_k5_coarse.bin",
+"dtype": "i32",
+"len": 400
+},
+"f0bak": {
+"file": "f0_mixed_k5_bak.bin",
+"dtype": "f32",
+"len": 400
+}
+},
+{
+"name": "mixed_km7",
+"note": "random voiced/unvoiced gaps",
+"up_key": -7.0,
+"f0": {
+"file": "f0_mixed_k0_in.bin",
+"dtype": "f64",
+"len": 400
+},
+"interp": {
+"file": "f0_mixed_k0_interp.bin",
+"dtype": "f64",
+"len": 400
+},
+"coarse": {
+"file": "f0_mixed_km7_coarse.bin",
+"dtype": "i32",
+"len": 400
+},
+"f0bak": {
+"file": "f0_mixed_km7_bak.bin",
+"dtype": "f32",
+"len": 400
+}
+},
+{
+"name": "mixed_k12",
+"note": "random voiced/unvoiced gaps",
+"up_key": 12.0,
+"f0": {
+"file": "f0_mixed_k0_in.bin",
+"dtype": "f64",
+"len": 400
+},
+"interp": {
+"file": "f0_mixed_k0_interp.bin",
+"dtype": "f64",
+"len": 400
+},
+"coarse": {
+"file": "f0_mixed_k12_coarse.bin",
+"dtype": "i32",
+"len": 400
+},
+"f0bak": {
+"file": "f0_mixed_k12_bak.bin",
+"dtype": "f32",
+"len": 400
+}
+},
+{
+"name": "mixed_km12",
+"note": "random voiced/unvoiced gaps",
+"up_key": -12.0,
+"f0": {
+"file": "f0_mixed_k0_in.bin",
+"dtype": "f64",
+"len": 400
+},
+"interp": {
+"file": "f0_mixed_k0_interp.bin",
+"dtype": "f64",
+"len": 400
+},
+"coarse": {
+"file": "f0_mixed_km12_coarse.bin",
+"dtype": "i32",
+"len": 400
+},
+"f0bak": {
+"file": "f0_mixed_km12_bak.bin",
+"dtype": "f32",
+"len": 400
+}
+},
+{
+"name": "mixed_k3p5",
+"note": "random voiced/unvoiced gaps",
+"up_key": 3.5,
+"f0": {
+"file": "f0_mixed_k0_in.bin",
+"dtype": "f64",
+"len": 400
+},
+"interp": {
+"file": "f0_mixed_k0_interp.bin",
+"dtype": "f64",
+"len": 400
+},
+"coarse": {
+"file": "f0_mixed_k3p5_coarse.bin",
+"dtype": "i32",
+"len": 400
+},
+"f0bak": {
+"file": "f0_mixed_k3p5_bak.bin",
+"dtype": "f32",
+"len": 400
+}
+},
+{
+"name": "mixed_k24",
+"note": "random voiced/unvoiced gaps",
+"up_key": 24.0,
+"f0": {
+"file": "f0_mixed_k0_in.bin",
+"dtype": "f64",
+"len": 400
+},
+"interp": {
+"file": "f0_mixed_k0_interp.bin",
+"dtype": "f64",
+"len": 400
+},
+"coarse": {
+"file": "f0_mixed_k24_coarse.bin",
+"dtype": "i32",
+"len": 400
+},
+"f0bak": {
+"file": "f0_mixed_k24_bak.bin",
+"dtype": "f32",
+"len": 400
+}
+},
+{
+"name": "edges",
+"note": "unvoiced at both ends and in the middle",
+"up_key": 0.0,
+"f0": {
+"file": "f0_edges_in.bin",
+"dtype": "f64",
+"len": 200
+},
+"interp": {
+"file": "f0_edges_interp.bin",
+"dtype": "f64",
+"len": 200
+},
+"coarse": {
+"file": "f0_edges_coarse.bin",
+"dtype": "i32",
+"len": 200
+},
+"f0bak": {
+"file": "f0_edges_bak.bin",
+"dtype": "f32",
+"len": 200
+}
+},
+{
+"name": "edges_k4",
+"note": "",
+"up_key": 4.0,
+"f0": {
+"file": "f0_edges_in.bin",
+"dtype": "f64",
+"len": 200
+},
+"interp": {
+"file": "f0_edges_interp.bin",
+"dtype": "f64",
+"len": 200
+},
+"coarse": {
+"file": "f0_edges_k4_coarse.bin",
+"dtype": "i32",
+"len": 200
+},
+"f0bak": {
+"file": "f0_edges_k4_bak.bin",
+"dtype": "f32",
+"len": 200
+}
+},
+{
+"name": "all_unvoiced",
+"note": "np.interp raises on empty xp; get_f0 swallows it and leaves f0 unchanged",
+"up_key": 0.0,
+"f0": {
+"file": "f0_all_unvoiced_in.bin",
+"dtype": "f64",
+"len": 120
+},
+"interp": {
+"file": "f0_all_unvoiced_in.bin",
+"dtype": "f64",
+"len": 120
+},
+"coarse": {
+"file": "f0_all_unvoiced_coarse.bin",
+"dtype": "i32",
+"len": 120
+},
+"f0bak": {
+"file": "f0_all_unvoiced_bak.bin",
+"dtype": "f32",
+"len": 120
+}
+},
+{
+"name": "all_unvoiced_k7",
+"note": "",
+"up_key": 7.0,
+"f0": {
+"file": "f0_all_unvoiced_in.bin",
+"dtype": "f64",
+"len": 120
+},
+"interp": {
+"file": "f0_all_unvoiced_in.bin",
+"dtype": "f64",
+"len": 120
+},
+"coarse": {
+"file": "f0_all_unvoiced_coarse.bin",
+"dtype": "i32",
+"len": 120
+},
+"f0bak": {
+"file": "f0_all_unvoiced_bak.bin",
+"dtype": "f32",
+"len": 120
+}
+},
+{
+"name": "all_voiced",
+"note": "",
+"up_key": 2.0,
+"f0": {
+"file": "f0_all_voiced_in.bin",
+"dtype": "f64",
+"len": 150
+},
+"interp": {
+"file": "f0_all_voiced_in.bin",
+"dtype": "f64",
+"len": 150
+},
+"coarse": {
+"file": "f0_all_voiced_coarse.bin",
+"dtype": "i32",
+"len": 150
+},
+"f0bak": {
+"file": "f0_all_voiced_bak.bin",
+"dtype": "f32",
+"len": 150
+}
+},
+{
+"name": "single_voiced",
+"note": "a single voiced frame fills everything",
+"up_key": -5.0,
+"f0": {
+"file": "f0_single_voiced_in.bin",
+"dtype": "f64",
+"len": 80
+},
+"interp": {
+"file": "f0_single_voiced_interp.bin",
+"dtype": "f64",
+"len": 80
+},
+"coarse": {
+"file": "f0_single_voiced_coarse.bin",
+"dtype": "i32",
+"len": 80
+},
+"f0bak": {
+"file": "f0_single_voiced_bak.bin",
+"dtype": "f32",
+"len": 80
+}
+},
+{
+"name": "first_only",
+"note": "",
+"up_key": 0.0,
+"f0": {
+"file": "f0_first_only_in.bin",
+"dtype": "f64",
+"len": 30
+},
+"interp": {
+"file": "f0_first_only_interp.bin",
+"dtype": "f64",
+"len": 30
+},
+"coarse": {
+"file": "f0_first_only_coarse.bin",
+"dtype": "i32",
+"len": 30
+},
+"f0bak": {
+"file": "f0_first_only_bak.bin",
+"dtype": "f32",
+"len": 30
+}
+},
+{
+"name": "last_only",
+"note": "",
+"up_key": 0.0,
+"f0": {
+"file": "f0_last_only_in.bin",
+"dtype": "f64",
+"len": 30
+},
+"interp": {
+"file": "f0_last_only_interp.bin",
+"dtype": "f64",
+"len": 30
+},
+"coarse": {
+"file": "f0_last_only_coarse.bin",
+"dtype": "i32",
+"len": 30
+},
+"f0bak": {
+"file": "f0_last_only_bak.bin",
+"dtype": "f32",
+"len": 30
+}
+},
+{
+"name": "empty",
+"note": "no frames",
+"up_key": 0.0,
+"f0": {
+"file": "rp_empty_nopad_x.bin",
+"dtype": "f64",
+"len": 0
+},
+"interp": {
+"file": "rp_empty_nopad_x.bin",
+"dtype": "f64",
+"len": 0
+},
+"coarse": {
+"file": "f0_empty_coarse.bin",
+"dtype": "i32",
+"len": 0
+},
+"f0bak": {
+"file": "hp_len0_in.bin",
+"dtype": "f32",
+"len": 0
+}
+},
+{
+"name": "one_frame_unvoiced",
+"note": "",
+"up_key": 0.0,
+"f0": {
+"file": "f0_one_frame_unvoiced_in.bin",
+"dtype": "f64",
+"len": 1
+},
+"interp": {
+"file": "f0_one_frame_unvoiced_in.bin",
+"dtype": "f64",
+"len": 1
+},
+"coarse": {
+"file": "f0_one_frame_unvoiced_coarse.bin",
+"dtype": "i32",
+"len": 1
+},
+"f0bak": {
+"file": "f0_one_frame_unvoiced_bak.bin",
+"dtype": "f32",
+"len": 1
+}
+},
+{
+"name": "one_frame_voiced",
+"note": "",
+"up_key": 0.0,
+"f0": {
+"file": "f0_one_frame_voiced_in.bin",
+"dtype": "f64",
+"len": 1
+},
+"interp": {
+"file": "f0_one_frame_voiced_in.bin",
+"dtype": "f64",
+"len": 1
+},
+"coarse": {
+"file": "f0_one_frame_voiced_coarse.bin",
+"dtype": "i32",
+"len": 1
+},
+"f0bak": {
+"file": "f0_one_frame_voiced_bak.bin",
+"dtype": "f32",
+"len": 1
+}
+},
+{
+"name": "extremes",
+"note": "below f0_min (clamp to 1) and above f0_max (clamp to 255)",
+"up_key": 0.0,
+"f0": {
+"file": "f0_extremes_in.bin",
+"dtype": "f64",
+"len": 14
+},
+"interp": {
+"file": "f0_extremes_interp.bin",
+"dtype": "f64",
+"len": 14
+},
+"coarse": {
+"file": "f0_extremes_coarse.bin",
+"dtype": "i32",
+"len": 14
+},
+"f0bak": {
+"file": "f0_extremes_bak.bin",
+"dtype": "f32",
+"len": 14
+}
+},
+{
+"name": "extremes_k12",
+"note": "",
+"up_key": 12.0,
+"f0": {
+"file": "f0_extremes_in.bin",
+"dtype": "f64",
+"len": 14
+},
+"interp": {
+"file": "f0_extremes_interp.bin",
+"dtype": "f64",
+"len": 14
+},
+"coarse": {
+"file": "f0_extremes_k12_coarse.bin",
+"dtype": "i32",
+"len": 14
+},
+"f0bak": {
+"file": "f0_extremes_k12_bak.bin",
+"dtype": "f32",
+"len": 14
+}
+},
+{
+"name": "extremes_km24",
+"note": "",
+"up_key": -24.0,
+"f0": {
+"file": "f0_extremes_in.bin",
+"dtype": "f64",
+"len": 14
+},
+"interp": {
+"file": "f0_extremes_interp.bin",
+"dtype": "f64",
+"len": 14
+},
+"coarse": {
+"file": "f0_extremes_km24_coarse.bin",
+"dtype": "i32",
+"len": 14
+},
+"f0bak": {
+"file": "f0_extremes_km24_bak.bin",
+"dtype": "f32",
+"len": 14
+}
+},
+{
+"name": "halfway",
+"note": "f0 chosen so that the Python mel value is exactly k + 0.5 (and +-1,2 ulp)",
+"up_key": 0.0,
+"f0": {
+"file": "f0_halfway_in.bin",
+"dtype": "f64",
+"len": 1270
+},
+"interp": {
+"file": "f0_halfway_in.bin",
+"dtype": "f64",
+"len": 1270
+},
+"coarse": {
+"file": "f0_halfway_coarse.bin",
+"dtype": "i32",
+"len": 1270
+},
+"f0bak": {
+"file": "f0_halfway_bak.bin",
+"dtype": "f32",
+"len": 1270
+}
+},
+{
+"name": "long_contour",
+"note": "3 000 frames",
+"up_key": 3.0,
+"f0": {
+"file": "f0_long_contour_in.bin",
+"dtype": "f64",
+"len": 3000
+},
+"interp": {
+"file": "f0_long_contour_interp.bin",
+"dtype": "f64",
+"len": 3000
+},
+"coarse": {
+"file": "f0_long_contour_coarse.bin",
+"dtype": "i32",
+"len": 3000
+},
+"f0bak": {
+"file": "f0_long_contour_bak.bin",
+"dtype": "f32",
+"len": 3000
+}
+}
+],
+"upsample2x": [
+{
+"name": "f1_d4",
+"frames": 1,
+"dim": 4,
+"input": {
+"file": "up_f1_d4_in.bin",
+"dtype": "f32",
+"len": 4
+},
+"output": {
+"file": "up_f1_d4_out.bin",
+"dtype": "f32",
+"len": 8
+}
+},
+{
+"name": "f7_d768",
+"frames": 7,
+"dim": 768,
+"input": {
+"file": "up_f7_d768_in.bin",
+"dtype": "f32",
+"len": 5376
+},
+"output": {
+"file": "up_f7_d768_out.bin",
+"dtype": "f32",
+"len": 10752
+}
+},
+{
+"name": "f30_d128",
+"frames": 30,
+"dim": 128,
+"input": {
+"file": "up_f30_d128_in.bin",
+"dtype": "f32",
+"len": 3840
+},
+"output": {
+"file": "up_f30_d128_out.bin",
+"dtype": "f32",
+"len": 7680
+}
+}
+],
+"protect": [
+{
+"name": "basic",
+"note": "mixed voiced/unvoiced",
+"frames": 40,
+"dim": 96,
+"protect": 0.33,
+"feats": {
+"file": "pr_basic_feats.bin",
+"dtype": "f32",
+"len": 3840
+},
+"feats0": {
+"file": "pr_basic_feats0.bin",
+"dtype": "f32",
+"len": 3840
+},
+"pitchf": {
+"file": "pr_basic_pitchf.bin",
+"dtype": "f32",
+"len": 40
+},
+"output": {
+"file": "pr_basic_out.bin",
+"dtype": "f32",
+"len": 3840
+}
+},
+{
+"name": "protect0",
+"note": "protect = 0: unvoiced frames take the raw features",
+"frames": 40,
+"dim": 48,
+"protect": 0.0,
+"feats": {
+"file": "pr_protect0_feats.bin",
+"dtype": "f32",
+"len": 1920
+},
+"feats0": {
+"file": "pr_protect0_feats0.bin",
+"dtype": "f32",
+"len": 1920
+},
+"pitchf": {
+"file": "pr_basic_pitchf.bin",
+"dtype": "f32",
+"len": 40
+},
+"output": {
+"file": "pr_protect0_out.bin",
+"dtype": "f32",
+"len": 1920
+}
+},
+{
+"name": "protect_half",
+"note": "",
+"frames": 40,
+"dim": 48,
+"protect": 0.5,
+"feats": {
+"file": "pr_protect_half_feats.bin",
+"dtype": "f32",
+"len": 1920
+},
+"feats0": {
+"file": "pr_protect_half_feats0.bin",
+"dtype": "f32",
+"len": 1920
+},
+"pitchf": {
+"file": "pr_basic_pitchf.bin",
+"dtype": "f32",
+"len": 40
+},
+"output": {
+"file": "pr_protect_half_out.bin",
+"dtype": "f32",
+"len": 1920
+}
+},
+{
+"name": "protect_third_rounding",
+"note": "protect is rounded to float32 on assignment",
+"frames": 40,
+"dim": 96,
+"protect": 0.3333333333333333,
+"feats": {
+"file": "pr_protect_third_rounding_feats.bin",
+"dtype": "f32",
+"len": 3840
+},
+"feats0": {
+"file": "pr_protect_third_rounding_feats0.bin",
+"dtype": "f32",
+"len": 3840
+},
+"pitchf": {
+"file": "pr_basic_pitchf.bin",
+"dtype": "f32",
+"len": 40
+},
+"output": {
+"file": "pr_protect_third_rounding_out.bin",
+"dtype": "f32",
+"len": 3840
+}
+},
+{
+"name": "fractional",
+"note": "pitchf in (0,1) -> protect",
+"frames": 8,
+"dim": 16,
+"protect": 0.25,
+"feats": {
+"file": "pr_fractional_feats.bin",
+"dtype": "f32",
+"len": 128
+},
+"feats0": {
+"file": "pr_fractional_feats0.bin",
+"dtype": "f32",
+"len": 128
+},
+"pitchf": {
+"file": "pr_fractional_pitchf.bin",
+"dtype": "f32",
+"len": 8
+},
+"output": {
+"file": "pr_fractional_out.bin",
+"dtype": "f32",
+"len": 128
+}
+},
+{
+"name": "single",
+"note": "",
+"frames": 1,
+"dim": 8,
+"protect": 0.4,
+"feats": {
+"file": "pr_single_feats.bin",
+"dtype": "f32",
+"len": 8
+},
+"feats0": {
+"file": "pr_single_feats0.bin",
+"dtype": "f32",
+"len": 8
+},
+"pitchf": {
+"file": "pr_single_pitchf.bin",
+"dtype": "f32",
+"len": 1
+},
+"output": {
+"file": "pr_single_feats.bin",
+"dtype": "f32",
+"len": 8
+}
+}
+],
+"rms": [
+{
+"name": "a16_short",
+"sr": 16000,
+"in_dtype": "f64",
+"input": {
+"file": "rms_a16_short_in.bin",
+"dtype": "f64",
+"len": 5000
+},
+"output": {
+"file": "rms_a16_short_out.bin",
+"dtype": "f32",
+"len": 1
+}
+},
+{
+"name": "a16_one_hop",
+"sr": 16000,
+"in_dtype": "f64",
+"input": {
+"file": "rms_a16_one_hop_in.bin",
+"dtype": "f64",
+"len": 8000
+},
+"output": {
+"file": "rms_a16_one_hop_out.bin",
+"dtype": "f32",
+"len": 2
+}
+},
+{
+"name": "a16_odd",
+"sr": 16000,
+"in_dtype": "f64",
+"input": {
+"file": "rms_a16_odd_in.bin",
+"dtype": "f64",
+"len": 9345
+},
+"output": {
+"file": "rms_a16_odd_out.bin",
+"dtype": "f32",
+"len": 2
+}
+},
+{
+"name": "a40",
+"sr": 40000,
+"in_dtype": "f32",
+"input": {
+"file": "rms_a40_in.bin",
+"dtype": "f32",
+"len": 14001
+},
+"output": {
+"file": "rms_a40_out.bin",
+"dtype": "f32",
+"len": 1
+}
+},
+{
+"name": "a48",
+"sr": 48000,
+"in_dtype": "f32",
+"input": {
+"file": "rms_a48_in.bin",
+"dtype": "f32",
+"len": 17001
+},
+"output": {
+"file": "rms_a48_out.bin",
+"dtype": "f32",
+"len": 1
+}
+},
+{
+"name": "a32_tiny",
+"sr": 32000,
+"in_dtype": "f32",
+"input": {
+"file": "rms_a32_tiny_in.bin",
+"dtype": "f32",
+"len": 900
+},
+"output": {
+"file": "rms_a32_tiny_out.bin",
+"dtype": "f32",
+"len": 1
+}
+},
+{
+"name": "a40_silence",
+"sr": 40000,
+"in_dtype": "f32",
+"input": {
+"file": "rms_a40_silence_in.bin",
+"dtype": "f32",
+"len": 3000
+},
+"output": {
+"file": "f0_one_frame_unvoiced_bak.bin",
+"dtype": "f32",
+"len": 1
+}
+}
+],
+"linear": [
+{
+"name": "up_small",
+"dtype": "f32",
+"input": {
+"file": "lin_up_small_in.bin",
+"dtype": "f32",
+"len": 6
+},
+"out_len": 100,
+"output": {
+"file": "lin_up_small_out.bin",
+"dtype": "f32",
+"len": 100
+}
+},
+{
+"name": "up_big",
+"dtype": "f32",
+"input": {
+"file": "lin_up_big_in.bin",
+"dtype": "f32",
+"len": 11
+},
+"out_len": 8000,
+"output": {
+"file": "lin_up_big_out.bin",
+"dtype": "f32",
+"len": 8000
+}
+},
+{
+"name": "down",
+"dtype": "f32",
+"input": {
+"file": "lin_down_in.bin",
+"dtype": "f32",
+"len": 100
+},
+"out_len": 7,
+"output": {
+"file": "lin_down_out.bin",
+"dtype": "f32",
+"len": 7
+}
+},
+{
+"name": "same",
+"dtype": "f32",
+"input": {
+"file": "lin_same_in.bin",
+"dtype": "f32",
+"len": 9
+},
+"out_len": 9,
+"output": {
+"file": "lin_same_in.bin",
+"dtype": "f32",
+"len": 9
+}
+},
+{
+"name": "single_in",
+"dtype": "f32",
+"input": {
+"file": "lin_single_in_in.bin",
+"dtype": "f32",
+"len": 1
+},
+"out_len": 50,
+"output": {
+"file": "lin_single_in_out.bin",
+"dtype": "f32",
+"len": 50
+}
+},
+{
+"name": "odd",
+"dtype": "f32",
+"input": {
+"file": "lin_odd_in.bin",
+"dtype": "f32",
+"len": 13
+},
+"out_len": 9997,
+"output": {
+"file": "lin_odd_out.bin",
+"dtype": "f32",
+"len": 9997
+}
+}
+],
+"change_rms": [
+{
+"name": "r0p5_40k",
+"sr1": 16000,
+"sr2": 40000,
+"rate": 0.5,
+"data1": {
+"file": "ch_r0p5_40k_d1.bin",
+"dtype": "f64",
+"len": 10000
+},
+"data2": {
+"file": "ch_r0p5_40k_d2.bin",
+"dtype": "f32",
+"len": 16000
+},
+"output": {
+"file": "ch_r0p5_40k_out.bin",
+"dtype": "f32",
+"len": 16000
+}
+},
+{
+"name": "r0p0_32k",
+"sr1": 16000,
+"sr2": 32000,
+"rate": 0.0,
+"data1": {
+"file": "ch_r0p5_40k_d1.bin",
+"dtype": "f64",
+"len": 10000
+},
+"data2": {
+"file": "ch_r0p0_32k_d2.bin",
+"dtype": "f32",
+"len": 16000
+},
+"output": {
+"file": "ch_r0p0_32k_out.bin",
+"dtype": "f32",
+"len": 16000
+}
+},
+{
+"name": "r0p9_32k",
+"sr1": 16000,
+"sr2": 32000,
+"rate": 0.9,
+"data1": {
+"file": "ch_r0p5_40k_d1.bin",
+"dtype": "f64",
+"len": 10000
+},
+"data2": {
+"file": "ch_r0p0_32k_d2.bin",
+"dtype": "f32",
+"len": 16000
+},
+"output": {
+"file": "ch_r0p9_32k_out.bin",
+"dtype": "f32",
+"len": 16000
+}
+},
+{
+"name": "r0p33_48k",
+"sr1": 16000,
+"sr2": 48000,
+"rate": 0.33,
+"data1": {
+"file": "ch_r0p5_40k_d1.bin",
+"dtype": "f64",
+"len": 10000
+},
+"data2": {
+"file": "ch_r0p33_48k_d2.bin",
+"dtype": "f32",
+"len": 16000
+},
+"output": {
+"file": "ch_r0p33_48k_out.bin",
+"dtype": "f32",
+"len": 16000
+}
+},
+{
+"name": "silence_gap",
+"sr1": 16000,
+"sr2": 40000,
+"rate": 0.4,
+"data1": {
+"file": "ch_silence_gap_d1.bin",
+"dtype": "f64",
+"len": 7000
+},
+"data2": {
+"file": "ch_silence_gap_d2.bin",
+"dtype": "f32",
+"len": 14000
+},
+"output": {
+"file": "ch_silence_gap_out.bin",
+"dtype": "f32",
+"len": 14000
+}
+},
+{
+"name": "short",
+"sr1": 16000,
+"sr2": 40000,
+"rate": 0.5,
+"data1": {
+"file": "ch_short_d1.bin",
+"dtype": "f64",
+"len": 4000
+},
+"data2": {
+"file": "ch_short_d2.bin",
+"dtype": "f32",
+"len": 10000
+},
+"output": {
+"file": "ch_short_out.bin",
+"dtype": "f32",
+"len": 10000
+}
+},
+{
+"name": "len_mismatch",
+"sr1": 16000,
+"sr2": 40000,
+"rate": 0.5,
+"data1": {
+"file": "ch_len_mismatch_d1.bin",
+"dtype": "f64",
+"len": 6000
+},
+"data2": {
+"file": "ch_len_mismatch_d2.bin",
+"dtype": "f32",
+"len": 15123
+},
+"output": {
+"file": "ch_len_mismatch_out.bin",
+"dtype": "f32",
+"len": 15123
+}
+},
+{
+"name": "tiny",
+"sr1": 16000,
+"sr2": 40000,
+"rate": 0.5,
+"data1": {
+"file": "ch_tiny_d1.bin",
+"dtype": "f64",
+"len": 3000
+},
+"data2": {
+"file": "ch_tiny_d2.bin",
+"dtype": "f32",
+"len": 300
+},
+"output": {
+"file": "ch_tiny_out.bin",
+"dtype": "f32",
+"len": 300
+}
+}
+]
+}

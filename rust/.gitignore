@@ -1,0 +1,3 @@
+/target
+# the RVC-Ultra repository this folder is published in ignores *.index; the test fixtures need theirs
+!*.index
