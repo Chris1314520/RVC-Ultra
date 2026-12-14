@@ -24,7 +24,7 @@ use rvc_audio::{Ffmpeg, LoadOptions, load_for_conversion};
 use rvc_core::{features::Precision, noise::Rng, post::PitchCurve};
 use rvc_engine::{
     Device, Engine,
-    convert::{Converter, Layout, NoiseSource, Retrieval, Settings, Timing},
+    convert::{AnalysisCache, Converter, Layout, NoiseSource, Retrieval, Settings, Timing},
     engine,
     hubert::Hubert,
     rmvpe::{self, Rmvpe},
@@ -114,6 +114,7 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<()> {
             Ok(match action.as_str() {
                 "warm" => merge(server.warm(&request, &mut report)?, &json!({ "state": "ready" })),
                 "prepare" => server.prepare(&request)?,
+                "buildIndex" => server.build_index(&request)?,
                 "convert" => server.convert(&request)?,
                 "flush" => json!({}),
                 other => bail!("未知请求 {other}。"),
@@ -201,11 +202,13 @@ impl FileKey {
 }
 
 struct Held {
+    warm: bool,
     key: FileKey,
     synth: Synth,
 }
 
 struct Server {
+    cache: AnalysisCache,
     engine: Engine,
     paths: Paths,
     load: LoadOptions,
@@ -230,6 +233,7 @@ impl Server {
             None => LoadOptions::ultra_gpu(),
         };
         Ok(Self {
+            cache: AnalysisCache::default(),
             engine,
             paths: paths.clone(),
             load,
@@ -282,7 +286,10 @@ impl Server {
         self.prepare(request)?;
         report("预热显卡");
         let options = Options::of(&request["options"])?;
-        self.infer(&voice_probe(4.0), &Options { speaker: 0, ..options })?;
+        if !self.voices[0].warm {
+            self.infer(&voice_probe(4.0), &Options { speaker: 0, ..options })?;
+            self.voices[0].warm = true;
+        }
         Ok(self.describe())
     }
 
@@ -301,7 +308,7 @@ impl Server {
                 let mut synth = Synth::load(&self.engine, &voice).context("载入音色失败")?;
                 synth.set_steady_shapes(true);
                 self.voices.truncate(RESIDENT_VOICES - 1);
-                self.voices.push_front(Held { key, synth });
+                self.voices.push_front(Held { key, synth, warm: false });
             }
         }
         self.model_request = model.to_owned();
@@ -313,7 +320,7 @@ impl Server {
         if info.f0 {
             ensure!(
                 method == "rmvpe",
-                "Rust 引擎（试用）目前只有 RMVPE 音高算法。请把音高算法换成 RMVPE，或在算力设置里换回 Python 引擎。"
+                "当前版本使用 RMVPE 音高算法。"
             );
             self.ensure_rmvpe()?;
             if !f0_file.is_empty() {
@@ -355,6 +362,18 @@ impl Server {
         Ok(self.describe())
     }
 
+    fn build_index(&mut self, request:&Value)->Result<Value> {
+        let model = Path::new(request["model"].as_str().context("请先选择音色。")?);
+        let version = rvc_voice::Checkpoint::read(model)?.version;
+        ensure!(matches!(version.as_str(),"v1"|"v2"),"不支持这个模型版本");
+        self.ensure_hubert(&version)?;
+        let enc = if version=="v1"{self.hubert_v1.as_mut()}else{self.hubert_v2.as_mut()};
+        let files:Vec<PathBuf>=serde_json::from_value(request["files"].clone())?;
+        let output=Path::new(request["output"].as_str().context("索引路径缺失")?);
+        let frames=crate::build_index::build(enc.context("HuBERT")?,&self.load,&files,output)?;
+        Ok(json!({"index":output,"frames":frames,"version":version}))
+    }
+
     fn convert(&mut self, request: &Value) -> Result<Value> {
         let options = Options::of(&request["options"])?;
         let input = Path::new(request["input"].as_str().context("缺少输入文件。")?);
@@ -373,7 +392,7 @@ impl Server {
         export::write(output, &converted, rate, options.format, options.bits, self.paths.ffmpeg.as_deref())?;
         let ms = |d: Duration| (d.as_secs_f64() * 1e4).round() / 10.0;
         Ok(json!({
-            "sampleRate": rate,
+            "sampleRate": rate, "cached": t.cached,
             "duration": converted.len() as f64 / f64::from(rate),
             // diagnostics for the log; the window ignores them
             "ms": {
@@ -412,7 +431,7 @@ impl Server {
             trace: None,
         };
         let seed = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64);
-        let converted = converter.convert_with_curve(audio, &settings, &mut NoiseSource::Seeded(Rng::seeded(seed)), curve.as_ref())?;
+        let converted = converter.convert_cached(audio, &settings, &mut NoiseSource::Seeded(Rng::seeded(seed)), curve.as_ref(), Some(&mut self.cache))?;
         Ok((converted.audio, converted.sample_rate, converted.timing))
     }
 

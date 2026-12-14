@@ -257,6 +257,51 @@ pub fn run_tuned<M: BlockModel>(
     options: &Options,
     stop: &AtomicBool,
     mut tune: impl FnMut(&mut Processor<M>),
+    on_block: impl FnMut(&Meter),
+) -> Result<()> {
+    run_routed(processor,devices,options,stop,|p,input|{
+        tune(p);
+        p.process(input)
+    },on_block)
+}
+
+/// A second playback queue, clocked independently of the main device.
+pub struct Monitor {
+    _stream:Stream,
+    tx:Producer,
+    shared:Arc<Shared>,
+    pub name:String,
+    margin:usize,
+}
+
+impl Monitor {
+    pub fn open(choice:&str,main:&Devices)->Result<Self>{
+        let host=cpal::default_host();
+        let dev=choose(host.output_devices()?.collect(),host.default_output_device(),Some(choice),"monitor")?;
+        let cfg=dev.default_output_config()?;
+        let rate=main.sample_rate();
+        let endpoint=Endpoint{name:name(&dev),device:dev,config:StreamConfig{
+            channels:cfg.channels(),sample_rate:rate,buffer_size:cpal::BufferSize::Default
+        },format:cfg.sample_format()};
+        if endpoint.name==main.output.name {bail!("监听设备与主输出相同，请选择另一副耳机。");}
+        let (tx,rx)=ring::channel(3*rate as usize);
+        let shared=Arc::new(Shared::default());
+        let stream=with_format!(endpoint.format,playback,&endpoint,rx,&shared)?;
+        stream.play()?;
+        Ok(Self{_stream:stream,tx,shared,name:endpoint.name,margin:rate as usize*3/100})
+    }
+    pub fn push(&mut self,x:&[f32])->Result<()>{
+        if let Some(err)=self.shared.failure.lock().ok().and_then(|f|f.clone()){bail!("{err}");}
+        let queued=self.tx.len();
+        if queued==0 {self.tx.push(&vec![0.;self.margin]);}
+        let skip=queued.saturating_sub(self.margin+x.len()/2).min(x.len()/2);
+        self.tx.push(&x[skip..]);Ok(())
+    }
+}
+
+pub fn run_routed<M: BlockModel>(
+    processor: &mut Processor<M>, devices: &Devices, options: &Options, stop: &AtomicBool,
+    mut process: impl FnMut(&mut Processor<M>, &mut [f32])->Result<Vec<f32>>,
     mut on_block: impl FnMut(&Meter),
 ) -> Result<()> {
     let layout = *processor.layout();
@@ -298,8 +343,9 @@ pub fn run_tuned<M: BlockModel>(
         }
         input_rx.pop(&mut incoming);
         heard = Instant::now();
-        tune(processor);
-        let mut converted = processor.process(&incoming)?;
+        let before=Instant::now();
+        let mut converted = process(processor,&mut incoming)?;
+        let elapsed=before.elapsed();
         let stats = processor.stats();
 
         let queued = output_tx.len();
@@ -315,7 +361,7 @@ pub fn run_tuned<M: BlockModel>(
         shared.started.store(true, Ordering::Relaxed);
 
         let block_ms = layout.seconds(block) * 1e3;
-        let compute_ms = stats.total.as_secs_f64() * 1e3;
+        let compute_ms = elapsed.as_secs_f64() * 1e3;
         let card_ms = (shared.input_latency.load(Ordering::Relaxed) + shared.output_latency.load(Ordering::Relaxed)) as f64 / 1e3;
         let margin_ms = layout.seconds((layout.crossfade + layout.sola_search).saturating_sub(stats.offset)) * 1e3;
         on_block(&Meter {

@@ -42,7 +42,7 @@ RVC 每次转换都会加随机噪声，所以同一个程序跑两次本来就�
 
 ### 怎么用
 
-到 [Releases](https://github.com/Chris1314520/RVC-Ultra/releases) 下载 `RVC-Ultra-2.0.0-rust-windows-x64.zip` 并解压。里面有：
+到 [Releases](https://github.com/Chris1314520/RVC-Ultra/releases) 下载 `RVC-Ultra-2.1.0-rust-windows-x64.zip` 并解压。里面有：
 
 - `rvc.exe`
 - ONNX Runtime 1.26（GPU 版）
@@ -77,7 +77,7 @@ $env:PATH = "D:\RVC\runtime\Lib\site-packages\torch\lib;$env:PATH"
 
 `--ask` 会让你按序号选麦克风、耳机和变调。
 
-**给图形界面用**：`rvc serve`（离线）和 `rvc live-serve`（实时）常驻运行，在标准输入和输出上一行一个 JSON。协议写在 `crates/rvc-cli/src/serve.rs` 和 `live_serve.rs` 的开头。
+**给图形界面用**：`rvc serve`（离线）和 `rvc live-serve`（实时）常驻运行，在标准输入和输出上一行一个 JSON。协议写在 `crates/rvc-cli/src/serve.rs` 和 `live_serve.rs` 的开头。`serve` 还能用参考录音给音色建 `.index`（`buildIndex`）；`live-serve` 带输入/输出降噪、耳机监听和录音。
 
 ### 从源码编译
 
@@ -106,6 +106,7 @@ cargo build --release -p rvc-cli
 | `crates/rvc-engine` | 经 ONNX Runtime 跑各个网络，拼成整条转换 |
 | `crates/rvc-live` | 实时变声：录放音、分块推理、SOLA 交叉淡化 |
 | `crates/rvc-cli` | 命令行 `rvc` |
+| `crates/rvc-clean` | 给图形界面用的净音服务（DeepFilterNet 降噪、人声分离），一行一个 JSON；模型不随仓库提供 |
 | `crates/rvc-golden` | 和 RVC-Ultra 的录制结果逐环节对照 |
 | `templates` | 12 种标准结构的合成器模板（随机权重，不含音色） |
 | `tools/py` | 导出 ONNX、录制 Ultra 对照数据、计时的 Python 脚本 |
@@ -153,7 +154,7 @@ Compared with RVC-Ultra on 4 real recordings:
 
 ### Use
 
-Download `RVC-Ultra-2.0.0-rust-windows-x64.zip` from [Releases](https://github.com/Chris1314520/RVC-Ultra/releases). It contains:
+Download `RVC-Ultra-2.1.0-rust-windows-x64.zip` from [Releases](https://github.com/Chris1314520/RVC-Ultra/releases). It contains:
 
 - `rvc.exe`
 - ONNX Runtime 1.26 (GPU)
@@ -172,7 +173,7 @@ It needs an NVIDIA GPU and the CUDA 12 and cuDNN 9 DLLs on PATH. The `runtime\Li
 - **Device:** `--device cuda|dml|cpu`.
 - **v1 voices:** pass `models\hubert_v1_fp16.onnx` to `--hubert`.
 - **Real time:** `rvc live --list-devices`, then `rvc live --ort onnxruntime.dll --models models --voice voice.pth --ask`.
-- **For front ends:** `rvc serve` and `rvc live-serve` keep running and speak JSON lines on stdin and stdout.
+- **For front ends:** `rvc serve` and `rvc live-serve` keep running and speak JSON lines on stdin and stdout. `serve` can also build a voice's `.index` from reference takes (`buildIndex`); `live-serve` has input/output noise gates, a headphone monitor and recording. `crates/rvc-clean` is a resident cleanup service (DeepFilterNet denoising, vocal separation); its models are not in the repository.
 
 ### Build
 

@@ -16,6 +16,8 @@
 
 [中文](#中文) · [English](#english) · [提升单 / Benchmark](docs/ultra/BENCHMARK.md) · [更新记录 / Changelog](CHANGELOG.md) · [原版 RVC 说明](README.RVC.md)
 
+**2.1.0**：Rust 版载入音色快约 2 倍、大索引内存减半，换声结果不变；实时变声加降噪、耳机监听和录音 · **2.1.0**: the Rust engine loads voices about twice as fast and large indexes in half the memory, same output; real-time noise gates, headphone monitor and recording
+
 **2.0.0 · Rust 重写版**：`rvc.exe` 不用装 Python，5 秒短句比官方快 ×5.8、冷启动快 ×3.6 · **2.0.0 · Rust rewrite**: `rvc.exe`, no Python, 5 s takes ×5.8 and cold start ×3.6 vs official
 
 </div>
@@ -85,7 +87,7 @@ RVC-Ultra 是官方 RVC WebUI（2026-07-23 版）的提速改版。界面和模�
 
 练出的模型和官方**逐位相同**（40k、48k 各 725 组权重一位不差），日志里记下的数也一样。显存峰值和官方差不多（每批 4 条 3.50 GiB，官方 3.61 GiB；每批 8 条 5.07 GiB，官方 5.04 GiB）；显存放不下 CUDA Graph 时会自动不用，照常训练。
 
-### Rust 重写版（2.0.0）
+### Rust 重写版（2.0.0 起，现为 2.1.0）
 
 [`rust/`](rust/README.md) 是离线换声和实时变声的 Rust 重写版：一个约 5 MB 的 `rvc.exe`，不用装 Python 和 PyTorch，直接读官方 `.pth` 音色和 `.index` 索引。神经网络经 ONNX Runtime 在显卡上跑，其余每一步都照着 Ultra 的 Python 写，并逐环节和 Ultra 对照过：给它同样的随机噪声和音高时，和 Ultra 的差只有 Ultra 自己跑两次之差的 3–6%。
 
@@ -97,7 +99,7 @@ RVC-Ultra 是官方 RVC WebUI（2026-07-23 版）的提速改版。界面和模�
 | 5 秒录音（程序已打开） | 0.72 s | 0.59 s | **0.12 s** |
 | 冷启动：开程序到转完第一段 5 秒 | 12.4 s | 11.2 s | **3.5 s** |
 
-到 [Releases](https://github.com/Chris1314520/RVC-Ultra/releases) 下载 `RVC-Ultra-2.0.0-rust-windows-x64.zip`（程序、ONNX Runtime、转换好的模型都在里面），用法见 [`rust/README.md`](rust/README.md)。训练仍然用上面的 Python 版。
+到 [Releases](https://github.com/Chris1314520/RVC-Ultra/releases) 下载 `RVC-Ultra-2.1.0-rust-windows-x64.zip`（程序、ONNX Runtime、转换好的模型都在里面），用法见 [`rust/README.md`](rust/README.md)。训练仍然用上面的 Python 版。
 
 ### 怎么用
 
@@ -160,9 +162,9 @@ Against **official with CUDA Graph off** (kernel vs kernel): 60 s clips **×1.30
 
 **Training** (v2, batch 4, FP16): a step is **×1.36** faster at 40k (417 → 311 ms) and **×1.32** at 48k (438 → 334 ms); `train.py` from scratch, epochs 2–12, **×1.33** (48.3 → 36.2 s). The learned weights are identical to official bit for bit (725 of 725 tensors at 40k and 48k) and the log shows the same values. Peak GPU memory is about the same as official (batch 4: 3.50 GiB vs 3.61; batch 8: 5.07 GiB vs 5.04); when the GPU has no room for the CUDA graphs, training simply runs without them.
 
-### The Rust rewrite (2.0.0)
+### The Rust rewrite (since 2.0.0, now 2.1.0)
 
-[`rust/`](rust/README.md) rewrites offline conversion and real-time voice changing in Rust: one `rvc.exe` of about 5 MB that needs no Python or PyTorch and reads official `.pth` voices and `.index` files. The networks run through ONNX Runtime on the GPU; every other step follows Ultra's Python and was checked against it stage by stage. Given the same random noise and pitch, it differs from Ultra by 3–6% of Ultra's own run-to-run difference. A 120 s take converts in 2.41 s against Python Ultra's 3.81 s, a 5 s take in 0.12 s against official's 0.72 s, and a cold start takes 3.5 s against official's 12.4 s (chart above, in the Chinese section). Get `RVC-Ultra-2.0.0-rust-windows-x64.zip` from [Releases](https://github.com/Chris1314520/RVC-Ultra/releases). Training stays with the Python version.
+[`rust/`](rust/README.md) rewrites offline conversion and real-time voice changing in Rust: one `rvc.exe` of about 5 MB that needs no Python or PyTorch and reads official `.pth` voices and `.index` files. The networks run through ONNX Runtime on the GPU; every other step follows Ultra's Python and was checked against it stage by stage. Given the same random noise and pitch, it differs from Ultra by 3–6% of Ultra's own run-to-run difference. A 120 s take converts in 2.41 s against Python Ultra's 3.81 s, a 5 s take in 0.12 s against official's 0.72 s, and a cold start takes 3.5 s against official's 12.4 s (chart above, in the Chinese section). Get `RVC-Ultra-2.1.0-rust-windows-x64.zip` from [Releases](https://github.com/Chris1314520/RVC-Ultra/releases). Training stays with the Python version.
 
 ### Use
 

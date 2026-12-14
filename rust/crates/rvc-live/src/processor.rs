@@ -107,6 +107,12 @@ impl<M: BlockModel> Processor<M> {
         self.bypass = bypass;
     }
 
+    /// The microphone segment aligned with the most recently joined block.
+    pub fn original(&self) -> &[f32] {
+        let start = self.layout.extra;
+        &self.input[start..start+self.layout.block]
+    }
+
     pub fn stats(&self) -> BlockStats {
         self.stats
     }

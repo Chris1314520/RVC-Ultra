@@ -65,7 +65,7 @@
 //!
 //! Queries are split over `std::thread`s; results do not depend on the thread count.
 
-use std::{fs, path::Path};
+use std::{fs, io::{BufReader, Read}, path::Path};
 
 use anyhow::{Context, Result, bail, ensure};
 
@@ -107,13 +107,16 @@ impl FaissIndex {
     /// `faiss.read_index(path)`.
     pub fn read(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
-        let bytes = fs::read(path).with_context(|| format!("reading faiss index {}", path.display()))?;
-        Self::from_bytes(&bytes).with_context(|| format!("parsing faiss index {}", path.display()))
+        let file = fs::File::open(path).with_context(|| format!("reading faiss index {}", path.display()))?;
+        let len = usize::try_from(file.metadata()?.len())?;
+        let mut input = BufReader::with_capacity(512 * 1024, file);
+        read_index(&mut Reader::new(&mut input, len)).with_context(|| format!("parsing faiss index {}", path.display()))
     }
 
     /// Parse the contents of a faiss index file.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
-        read_index(&mut Reader { buf: bytes, pos: 0 })
+        let mut input = bytes;
+        read_index(&mut Reader::new(&mut input, bytes.len()))
     }
 
     pub fn dim(&self) -> usize {
@@ -176,20 +179,38 @@ impl FaissIndex {
     /// anything else is an error where faiss would return uninitialised rows.
     /// Inside an `IndexIDMap` this is the sub-index's order, ignoring labels.
     pub fn reconstruct_all(&self) -> Result<Vec<f32>> {
-        let ivf = match &self.body {
-            Body::Flat(xb) => return Ok(xb.clone()),
-            Body::Ivf(ivf) => ivf,
-        };
-        let dim = self.dim;
-        let mut out = vec![0.0f32; self.ntotal * dim];
-        let mut seen = vec![false; self.ntotal];
-        for (&id, row) in ivf.ids.iter().zip(ivf.vectors.chunks_exact(dim)) {
-            let slot = usize::try_from(id).ok().filter(|&slot| slot < self.ntotal);
-            let slot = slot.with_context(|| format!("id {id} outside 0..{}: reconstruct_n is not defined", self.ntotal))?;
-            ensure!(!std::mem::replace(&mut seen[slot], true), "id {id} appears twice: reconstruct_n is not defined");
-            out[slot * dim..(slot + 1) * dim].copy_from_slice(row);
+        let rows = self.row_positions()?;
+        let vectors = self.stored_vectors();
+        if rows.is_empty() {
+            return Ok(vectors.to_vec());
+        }
+        let mut out = Vec::with_capacity(vectors.len());
+        for row in rows {
+            out.extend_from_slice(&vectors[row * self.dim..(row + 1) * self.dim]);
         }
         Ok(out)
+    }
+
+    /// Offsets into stored_vectors in reconstruct_n order, empty for a flat index.
+    /// An IVF file must have exactly one occurrence of every logical id.
+    pub fn row_positions(&self) -> Result<Vec<usize>> {
+        let Some(ivf) = self.ivf() else { return Ok(Vec::new()) };
+        let mut rows = vec![usize::MAX; self.ntotal];
+        for (pos, &id) in ivf.ids.iter().enumerate() {
+            let slot = usize::try_from(id).ok().and_then(|i| rows.get_mut(i))
+                .with_context(|| format!("id {id} outside 0..{}: reconstruct_n is not defined", self.ntotal))?;
+            ensure!(*slot == usize::MAX, "id {id} appears twice: reconstruct_n is not defined");
+            *slot = pos;
+        }
+        Ok(rows)
+    }
+
+    /// The same memory used by search, in physical (list) order.
+    pub fn stored_vectors(&self) -> &[f32] {
+        match &self.body {
+            Body::Flat(v) => v,
+            Body::Ivf(ivf) => &ivf.vectors,
+        }
     }
 
     /// `index.search(queries, k)` for row-major `nq x dim` queries. Returns
@@ -570,17 +591,30 @@ mod four_tests {
 // File reader.
 
 struct Reader<'a> {
-    buf: &'a [u8],
+    input: &'a mut dyn Read,
+    left: usize,
     pos: usize,
+    scratch: Vec<u8>,
+    depth: usize,
 }
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
+    fn new(input: &'a mut dyn Read, len: usize) -> Self {
+        Self { input, left: len, pos: 0, scratch: Vec::new(), depth: 0 }
+    }
+
+    fn check(&self, count: usize, width: usize) -> Result<()> {
+        ensure!(count <= self.left / width, "file truncated at offset {}: need {count} items of {width} bytes, {} left", self.pos, self.left);
+        Ok(())
+    }
+
     fn take(&mut self, n: usize) -> Result<&[u8]> {
-        let left = self.buf.len() - self.pos;
-        ensure!(n <= left, "file truncated: need {n} bytes at offset {}, {left} left", self.pos);
-        let out = &self.buf[self.pos..self.pos + n];
+        self.check(n, 1)?;
+        if self.scratch.len() < n { self.scratch.resize(n, 0); }
+        self.input.read_exact(&mut self.scratch[..n])?;
         self.pos += n;
-        Ok(out)
+        self.left -= n;
+        Ok(&self.scratch[..n])
     }
 
     fn u8(&mut self) -> Result<u8> {
@@ -595,7 +629,6 @@ impl Reader<'_> {
         Ok(i64::from_le_bytes(self.take(8)?.try_into()?))
     }
 
-    /// A `size_t` field.
     fn usize(&mut self) -> Result<usize> {
         let v = u64::from_le_bytes(self.take(8)?.try_into()?);
         usize::try_from(v).with_context(|| format!("size {v} does not fit in memory"))
@@ -605,20 +638,44 @@ impl Reader<'_> {
         Ok(self.take(4)?.try_into()?)
     }
 
-    fn f32s(&mut self, count: usize) -> Result<Vec<f32>> {
-        let bytes = self.take(count.checked_mul(4).context("vector too large")?)?;
-        Ok(bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect())
+    /// Keep scratch bounded even for a single large flat list. Append straight
+    /// to the final arrays instead of allocating two temporaries for each list.
+    fn append_f32s(&mut self, dst: &mut Vec<f32>, mut count: usize) -> Result<()> {
+        self.check(count, 4)?;
+        dst.try_reserve_exact(count)?;
+        while count > 0 {
+            let n = count.min(65536);
+            let bytes = self.take(n * 4)?;
+            dst.extend(bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])));
+            count -= n;
+        }
+        Ok(())
     }
 
-    fn i64s(&mut self, count: usize) -> Result<Vec<i64>> {
-        let bytes = self.take(count.checked_mul(8).context("vector too large")?)?;
-        Ok(bytes.chunks_exact(8).map(|c| i64::from_le_bytes([c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]])).collect())
+    fn f32s(&mut self, count: usize) -> Result<Vec<f32>> {
+        let mut values = Vec::new();
+        self.append_f32s(&mut values, count)?;
+        Ok(values)
+    }
+
+    fn append_i64s(&mut self, dst: &mut Vec<i64>, mut count: usize) -> Result<()> {
+        self.check(count, 8)?;
+        dst.try_reserve_exact(count)?;
+        while count > 0 {
+            let n = count.min(32768);
+            let bytes = self.take(n * 8)?;
+            dst.extend(bytes.chunks_exact(8).map(|c| i64::from_le_bytes(c.try_into().expect("8-byte chunk"))));
+            count -= n;
+        }
+        Ok(())
     }
 
     /// `WRITEVECTOR` of 64-bit elements: count, then the elements.
     fn i64_vector(&mut self) -> Result<Vec<i64>> {
         let n = self.usize()?;
-        self.i64s(n)
+        let mut ids = Vec::new();
+        self.append_i64s(&mut ids, n)?;
+        Ok(ids)
     }
 }
 
@@ -654,6 +711,14 @@ fn read_header(r: &mut Reader, kind: [u8; 4]) -> Result<Header> {
 }
 
 fn read_index(r: &mut Reader) -> Result<FaissIndex> {
+    ensure!(r.depth < 4, "too many nested indexes");
+    r.depth += 1;
+    let result = read_body(r);
+    r.depth -= 1;
+    result
+}
+
+fn read_body(r: &mut Reader) -> Result<FaissIndex> {
     let kind = r.fourcc()?;
     match &kind {
         b"IxF2" | b"IxFl" => {
@@ -725,14 +790,15 @@ fn read_ivf_flat(r: &mut Reader, kind: [u8; 4]) -> Result<FaissIndex> {
     }
     let total = sizes.iter().try_fold(0usize, |acc, &s| acc.checked_add(s)).context("list sizes overflow")?;
     ensure!(total == h.ntotal, "inverted lists hold {total} vectors but the index says {}", h.ntotal);
+    r.check(total, code_size.checked_add(8).context("invalid vector width")?)?;
     let mut offsets = Vec::with_capacity(nlist + 1);
     let mut ids = Vec::with_capacity(total);
     let mut vectors = Vec::with_capacity(total * h.dim);
     offsets.push(0);
     for &size in &sizes {
         if size > 0 {
-            vectors.extend(r.f32s(size * h.dim)?);
-            ids.extend(r.i64s(size)?);
+            r.append_f32s(&mut vectors, size * h.dim)?;
+            r.append_i64s(&mut ids, size)?;
         }
         offsets.push(ids.len());
     }

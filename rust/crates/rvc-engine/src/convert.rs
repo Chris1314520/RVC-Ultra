@@ -79,25 +79,58 @@ impl Layout {
 /// The index of a voice, ready to search: the file and every vector in it.
 pub struct Retrieval {
     index: FaissIndex,
-    vectors: Vec<f32>,
+    positions: Vec<usize>,
+}
+
+// Exact matches occur when a reference also appears as an input. The original
+// 1/d² normalization would otherwise produce infinity/infinity and NaN samples.
+fn retrieval_weights(score:&[f32])->Result<Vec<f32>>{
+    let mut weights=faiss::inverse_square_weights(score,NEIGHBOURS).context("ragged neighbors")?;
+    for (src,dst) in score.chunks_exact(NEIGHBOURS).zip(weights.chunks_exact_mut(NEIGHBOURS)) {
+        if dst.iter().any(|w|!w.is_finite()){
+            let closest=src[0];
+            ensure!(closest.is_finite() && closest<f32::MAX,"索引中没有可用的邻居。");
+            let ties=src.iter().filter(|&&s|s==closest).count();
+            for (&dist,w) in src.iter().zip(dst){*w=if dist==closest {1./ties as f32}else{0.};}
+        }
+    }
+    Ok(weights)
+}
+
+#[test]
+fn duplicate_exact_matches_share_weight(){
+    assert_eq!(retrieval_weights(&[0.,0.,1.,2.,3.,4.,5.,6.]).unwrap(),[0.5,0.5,0.,0.,0.,0.,0.,0.]);
 }
 
 impl Retrieval {
     pub fn read(path: &Path) -> Result<Self> {
         let index = FaissIndex::read(path).with_context(|| format!("reading index {}", path.display()))?;
-        let vectors = index.reconstruct_all()?;
-        Ok(Self { index, vectors })
+        let positions = index.row_positions()?;
+        Ok(Self { index, positions })
     }
 
     pub fn dim(&self) -> usize {
         self.index.dim()
     }
 
+    /// Translate only the selected neighbours to physical rows. Handle -1
+    /// padding here too, preserving the old NumPy-style negative indexing.
+    fn blend(&self, mut ids: Vec<i64>, weights: &[f32]) -> Result<Vec<f32>> {
+        if !self.positions.is_empty() {
+            for id in &mut ids {
+                let logical = if *id < 0 { self.positions.len() as i64 + *id } else { *id };
+                *id = *self.positions.get(logical as usize).context("index returned an id past its end")? as i64;
+            }
+        }
+        index::weighted_mix(self.index.stored_vectors(), self.dim(), &ids, weights, NEIGHBOURS)
+            .context("index returned an id past its end")
+    }
+
     /// The neighbour mix for each frame of `feats` (`Pipeline.vc`'s `weighted_mix`).
     fn mix(&self, feats: &[f32]) -> Result<Vec<f32>> {
         let (score, ids) = self.index.search(feats, NEIGHBOURS)?;
-        let weights = faiss::inverse_square_weights(&score, NEIGHBOURS).context("index search returned a ragged result")?;
-        index::weighted_mix(&self.vectors, self.dim(), &ids, &weights, NEIGHBOURS).context("index returned an id past its end")
+        let weights = retrieval_weights(&score)?;
+        self.blend(ids, &weights)
     }
 
     /// The same mix as realtime conversion takes it (`rtrvc.RVC.infer`): only when every frame
@@ -107,9 +140,8 @@ impl Retrieval {
         if ids.iter().any(|&id| id < 0) {
             return Ok(None);
         }
-        let weights = faiss::inverse_square_weights(&score, NEIGHBOURS).context("index search returned a ragged result")?;
-        index::weighted_mix(&self.vectors, self.dim(), &ids, &weights, NEIGHBOURS)
-            .context("index returned an id past its end")
+        let weights = retrieval_weights(&score)?;
+        self.blend(ids, &weights)
             .map(Some)
     }
 }
@@ -135,9 +167,47 @@ impl NoiseSource {
     }
 }
 
+/// Per-worker cache of unmodified model outputs. Never cache retrieval, user
+/// curves, random noise, or the synthesized voice. Compare decoded samples, so
+/// replacement files and different sample rates cannot alias via path or mtime.
+#[derive(Default)]
+pub struct AnalysisCache(std::collections::VecDeque<Analysis>);
+struct Analysis {
+    audio: Vec<f32>,
+    layout: Layout,
+    dim: usize,
+    pitch: Option<Vec<f64>>,
+    features: Vec<std::sync::Arc<crate::hubert::Features>>,
+}
+
+impl Analysis {
+    fn bytes(&self) -> usize {
+        self.audio.len() * 4 + self.pitch.as_ref().map_or(0, |p| p.len()*8)
+            + self.features.iter().map(|f|f.data.len()*4).sum::<usize>()
+    }
+}
+impl AnalysisCache {
+    fn insert(&mut self, entry: Analysis) {
+        const LIMIT: usize = 64 * 1024 * 1024;
+        let bytes=entry.bytes();
+        if bytes>LIMIT {return;}
+        let mut used:usize = self.0.iter().map(Analysis::bytes).sum();
+        while self.0.len() >= 16 || used + bytes > LIMIT {
+            used -= self.0.pop_back().expect("cache nonempty").bytes();
+        }
+        self.0.push_front(entry);
+    }
+    fn lookup(&mut self, audio:&[f32], layout:Layout, dim:usize, f0:bool)->Option<&Analysis>{
+        let i=self.0.iter().position(|e| e.dim==dim && e.layout==layout && e.pitch.is_some()==f0 && e.audio==audio)?;
+        self.0.make_contiguous()[..=i].rotate_right(1);
+        self.0.front()
+    }
+}
+
 /// Where the time went.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Timing {
+    pub cached: bool,
     pub filter: Duration,
     /// The pitch time not hidden behind other work: RMVPE's GPU run, waiting for its CPU part
     /// after the content features, and the post-processing.
@@ -222,11 +292,22 @@ impl Converter<'_> {
     pub fn convert_with_curve(
         &mut self, audio: &[f32], settings: &Settings, noise: &mut NoiseSource, curve: Option<&post::PitchCurve>,
     ) -> Result<Converted> {
+        self.convert_cached(audio,settings,noise,curve,None)
+    }
+
+    pub fn convert_cached(
+        &mut self, audio: &[f32], settings: &Settings, noise: &mut NoiseSource, curve: Option<&post::PitchCurve>,
+        mut cache: Option<&mut AnalysisCache>,
+    ) -> Result<Converted> {
         let start = Instant::now();
         let mut timing = Timing::default();
         let info = self.synth.info().clone();
         check_curve(info.f0, curve)?;
         let layout = self.layout;
+        let original=audio;
+        if self.given_pitch.is_some() || original.len()>SAMPLE_RATE * 240 {cache=None;}
+        let cached=cache.as_deref_mut().and_then(|c|c.lookup(original,layout,info.phone_dim,info.f0));
+        timing.cached=cached.is_some();
         let t_pad = SAMPLE_RATE * layout.x_pad;
         let t_pad2 = 2 * t_pad;
         let t_pad_tgt = info.tgt_sr as usize * layout.x_pad;
@@ -267,6 +348,7 @@ impl Converter<'_> {
         let t = Instant::now();
         let pending = match (&self.given_pitch, info.f0) {
             (_, false) | (Some(_), true) => None,
+            (None, true) if cached.is_some() => None,
             (None, true) => {
                 let rmvpe = self.rmvpe.as_deref_mut().context("this voice needs pitch: load RMVPE")?;
                 let input: Vec<f32> = padded.iter().map(|&x| x as f32).collect();
@@ -282,7 +364,10 @@ impl Converter<'_> {
             for (samples, _) in &spans {
                 let segment = &padded[samples.clone()];
                 let t = Instant::now();
-                let feats = hubert.extract_f64(segment)?;
+                let feats = match cached {
+                    Some(hit) => hit.features[analyses.len()].clone(),
+                    None => std::sync::Arc::new(hubert.extract_f64(segment)?),
+                };
                 ensure!(feats.dim == info.phone_dim, "content model gives {} values per frame, the voice takes {}", feats.dim, info.phone_dim);
                 timing.content += t.elapsed();
 
@@ -300,13 +385,19 @@ impl Converter<'_> {
             let t = Instant::now();
             let measured = match pitch_thread {
                 Some(handle) => Some(handle.join().map_err(|_| anyhow::anyhow!("pitch thread panicked"))??),
-                None => None,
+                None => cached.and_then(|e|e.pitch.clone()).map(|p|(p,Default::default())),
             };
             timing.pitch += t.elapsed();
             Ok((analyses, measured))
         })?;
 
         let t = Instant::now();
+        if !timing.cached {
+            if let Some(c) = cache {
+                c.insert(Analysis {audio:original.to_vec(),layout,dim:info.phone_dim,
+                    pitch:measured.as_ref().map(|p|p.0.clone()),features:analyses.iter().map(|(f,_)|f.clone()).collect()});
+            }
+        }
         let pitch = if info.f0 {
             let raw = match (measured, &self.given_pitch) {
                 (Some((raw, parts)), _) => {
@@ -407,3 +498,15 @@ fn check_curve(f0: bool, curve: Option<&post::PitchCurve>) -> Result<()> {
 
 #[cfg(test)]
 mod curve_tests;
+
+#[test]
+fn analysis_cache_requires_identical_signal_and_encoder() {
+    let mut cache=AnalysisCache::default();
+    let layout=Layout::ULTRA_GPU;
+    cache.insert(Analysis{audio:vec![0.1,0.2],layout,dim:768,pitch:Some(vec![100.]),features:vec![]});
+    assert!(cache.lookup(&[0.1,0.2],layout,768,true).is_some());
+    assert!(cache.lookup(&[0.1,0.3],layout,768,true).is_none());
+    assert!(cache.lookup(&[0.1,0.2],layout,256,true).is_none());
+    assert!(cache.lookup(&[0.1,0.2],layout,768,false).is_none());
+    assert!(cache.lookup(&[0.1,0.2],Layout{x_pad:2,..layout},768,true).is_none());
+}

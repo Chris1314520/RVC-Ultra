@@ -4,6 +4,26 @@ RVC-Ultra follows [semantic versioning](https://semver.org/): a patch release ne
 official RVC's own run-to-run variation, a minor release adds speedups or switches, a major release moves to a
 new official RVC base or adds a new engine.
 
+## 2.1.0 · 2026-12-14 · Rust 版载入提速 / faster loading in the Rust engine
+
+Same output as 2.0.0: with a fixed seed, `rvc convert` writes byte-identical files, and all 38 `.pth` voices
+and 34 `.index` files of a test library load to identical digests.
+
+- `.index` files are streamed instead of read whole, and conversion searches the stored vectors in place
+  instead of keeping a reconstructed copy: the largest test index (556 MB) loads in 181 ms instead of 628 ms
+  with peak memory 564 MB instead of 1118 MB; the whole library's indexes 3.6 s instead of 6.5 s.
+- `.pth` voices: weight-norm folding converts FP16 rows in bulk, and the template is filled in parallel
+  along tensor boundaries: 57 ms instead of 146 ms for a typical voice; the whole library 3.3 s instead of
+  6.6 s. The template folder for a voice's version, rate and pitch is found directly.
+- The faiss reader checks lengths before allocating, rejects truncated files and duplicate ids, and limits
+  nesting.
+- `rvc serve`: `buildIndex` builds a FAISS-compatible `.index` (Flat for short takes, IVFFlat otherwise)
+  from reference recordings with the voice's encoder; analysis is cached; a voice is warmed up once.
+- `rvc live-serve`: input and output noise gates, a second output for headphone monitoring, and recording to
+  WAV, all on the converter thread.
+- `crates/rvc-clean`: a resident cleanup service for front ends (DeepFilterNet denoising, vocal
+  separation), JSON lines like `serve`. Its models are not included.
+
 ## 2.0.0 · 2026-12-14 · Rust 重写版 / Rust rewrite
 
 A second engine: `rust/`, offline conversion and real-time voice changing rewritten in Rust. The Python

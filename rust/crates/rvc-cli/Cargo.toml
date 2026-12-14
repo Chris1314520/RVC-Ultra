@@ -18,3 +18,5 @@ rvc-voice.workspace = true
 rvc-live.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true
+rustfft.workspace = true
+hound.workspace = true

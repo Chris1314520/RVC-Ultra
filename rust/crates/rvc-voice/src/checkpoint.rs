@@ -13,7 +13,7 @@ use crate::{
     zip::Archive,
 };
 use anyhow::{Context, Result, bail, ensure};
-use half::f16;
+use half::{f16, slice::HalfFloatSliceExt};
 use std::{collections::BTreeMap, path::Path};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -152,7 +152,7 @@ impl Checkpoint {
     }
 }
 
-fn rebuild_tensor(value: &Value, archive: &Archive, prefix: &str) -> Result<Tensor> {
+pub fn rebuild_tensor(value: &Value, archive: &Archive, prefix: &str) -> Result<Tensor> {
     let Value::Call { func, args, .. } = value else { bail!("not a tensor") };
     match func.as_ref() {
         Value::Global(name) if name == "torch._utils._rebuild_tensor_v2" || name == "torch._utils._rebuild_tensor" => {}
@@ -214,17 +214,22 @@ fn rebuild_tensor(value: &Value, archive: &Archive, prefix: &str) -> Result<Tens
 pub fn fold_weight_norm(g: &Tensor, v: &Tensor) -> Result<Tensor> {
     let rows = *v.shape.first().context("weight_v has no dimensions")?;
     ensure!(g.numel() == rows, "weight_g has {} values for {rows} rows", g.numel());
-    // RVC halves the model before the first forward: g and v are FP16 whatever the file stores
-    let widen = |t: &Tensor| -> Result<Vec<f32>> { Ok(t.to_f16()?.into_iter().map(f16::to_f32).collect()) };
-    let (g, v32) = (widen(g)?, widen(v)?);
-    let per_row = v32.len() / rows.max(1);
+    // Keep one FP32 row per worker. Convert whole slices so the half crate
+    // can use the processor's vector instructions. Never change the order of
+    // the FP64 reduction or the individual FP16 rounding points.
+    let gains = g.to_f16()?;
+    let mut values = v.to_f16()?;
+    ensure!(gains.len() == rows && values.len() == v.numel(), "invalid weight normalization data");
+    let width = values.len() / rows.max(1);
+    let mut row = vec![0.0f32; width];
     let half = |x: f32| f16::from_f32(x).to_f32();
-    let mut out = Vec::with_capacity(v32.len());
-    for (row, values) in v32.chunks_exact(per_row.max(1)).enumerate() {
-        let sum: f64 = values.iter().map(|&x| f64::from(x) * f64::from(x)).sum();
+    for (gain, dst) in gains.iter().zip(values.chunks_exact_mut(width.max(1))) {
+        dst.convert_to_f32_slice(&mut row);
+        let sum: f64 = row.iter().map(|&x| f64::from(x) * f64::from(x)).sum();
         let norm = half((sum as f32).sqrt());
-        let scale = half(g[row] / norm);
-        out.extend(values.iter().map(|&x| f16::from_f32(x * scale)));
+        let scale = half(gain.to_f32() / norm);
+        row.iter_mut().for_each(|x| *x *= scale);
+        dst.convert_from_f32_slice(&row);
     }
-    Ok(Tensor::from_f16(v.shape.clone(), &out))
+    Ok(Tensor::from_f16(v.shape.clone(), &values))
 }

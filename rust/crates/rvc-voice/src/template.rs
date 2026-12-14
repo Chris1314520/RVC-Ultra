@@ -4,7 +4,7 @@
 //! external, in a weights file that does not exist on disk: [`ModelLayout::fill`] builds it in
 //! memory from a voice, and the session is given those bytes under that file name.
 
-use crate::{architecture::Architecture, checkpoint::Checkpoint};
+use crate::{architecture::Architecture, checkpoint::{Checkpoint, DType}};
 use anyhow::{Context, Result, bail, ensure};
 use half::f16;
 use serde_json::Value;
@@ -56,8 +56,55 @@ impl ModelLayout {
     /// halved, then weight norm folded), converted to the slot's type.
     pub fn fill(&self, voice: &Checkpoint) -> Result<Vec<u8>> {
         let mut out = vec![0u8; self.size];
-        for slot in &self.slots {
-            let tensor = voice.weight(&slot.key).with_context(|| format!("parameter {}", slot.name))?;
+        // Only independent ranges can be filled concurrently. Preserve serial
+        // behavior for small/custom layouts, including unsorted slots.
+        let ordered = self.slots.windows(2).all(|pair| {
+            pair[0].offset.saturating_add(pair[0].length) <= pair[1].offset
+        });
+        let workers = std::thread::available_parallelism().map_or(1, |n| n.get().min(6));
+        if workers == 1 || !ordered || self.size < 4 * 1024 * 1024 {
+            Self::fill_range(&self.slots, voice, 0, &mut out)?;
+            return Ok(out);
+        }
+
+        // Split only on tensor boundaries. No worker may touch another
+        // worker's bytes, and each normalization keeps its original sum order.
+        std::thread::scope(|scope| -> Result<()> {
+            let mut jobs = Vec::new();
+            let mut rest = out.as_mut_slice();
+            let mut remaining = self.slots.as_slice();
+            let mut start = 0;
+            let span = self.size.div_ceil(workers);
+            while remaining.len() > 1 {
+                let cut = remaining.partition_point(|slot| slot.offset < start + span);
+                if cut == 0 || cut == remaining.len() { break; }
+                let end = remaining[cut].offset;
+                ensure!(end <= self.size, "slot outside the weights file");
+                let (chunk, tail) = rest.split_at_mut(end - start);
+                let (group, next) = remaining.split_at(cut);
+                jobs.push(scope.spawn(move || Self::fill_range(group, voice, start, chunk)));
+                remaining = next;
+                start = end;
+                rest = tail;
+            }
+            Self::fill_range(remaining, voice, start, rest)?;
+            for job in jobs {
+                job.join().map_err(|_| anyhow::anyhow!("weight preparation thread failed"))??;
+            }
+            Ok(())
+        })?;
+        Ok(out)
+    }
+
+    fn fill_range(slots: &[Slot], voice: &Checkpoint, base: usize, out: &mut [u8]) -> Result<()> {
+        for slot in slots {
+            let folded;
+            let tensor = if let Some(t) = voice.weights.get(&slot.key) {
+                t
+            } else {
+                folded = voice.weight(&slot.key).with_context(|| format!("parameter {}", slot.name))?;
+                &folded
+            };
             let numel: usize = slot.shape.iter().product();
             ensure!(tensor.numel() == numel, "{}: the voice has {:?}, the template {:?}", slot.key, tensor.shape, slot.shape);
             ensure!(
@@ -68,15 +115,21 @@ impl ModelLayout {
                 slot.shape
             );
             ensure!(slot.length == numel * slot.dtype.size(), "{}: slot length {} for {numel} values", slot.name, slot.length);
-            let end = slot.offset.checked_add(slot.length).filter(|&e| e <= self.size).context("slot outside the weights file")?;
-            let dst = &mut out[slot.offset..end];
+            let offset = slot.offset.checked_sub(base).context("invalid slot start")?;
+            let end = offset.checked_add(slot.length).filter(|&e| e <= out.len()).context("slot outside the weights file")?;
+            let dst = &mut out[offset..end];
+            if tensor.dtype == DType::F16 && slot.dtype == SlotType::F16 {
+                ensure!(tensor.data.len() == dst.len(), "invalid FP16 tensor size for {}", slot.key);
+                dst.copy_from_slice(&tensor.data);
+                continue;
+            }
             let values = tensor.to_f16()?;
             match slot.dtype {
                 SlotType::F16 => dst.chunks_exact_mut(2).zip(&values).for_each(|(d, v)| d.copy_from_slice(&v.to_le_bytes())),
                 SlotType::F32 => dst.chunks_exact_mut(4).zip(&values).for_each(|(d, v)| d.copy_from_slice(&v.to_f32().to_le_bytes())),
             }
         }
-        Ok(out)
+        Ok(())
     }
 
     fn parse(v: &Value) -> Result<Self> {
@@ -162,6 +215,19 @@ impl Template {
     /// The template in `templates` (a folder of template folders) for `arch`.
     pub fn find(templates: &Path, arch: &Architecture) -> Result<Self> {
         let key = arch.graph_key();
+        // Common releases use a predictable folder name. Always check the
+        // graph key; custom templates still use the original scan below.
+        if matches!(arch.version.as_str(), "v1" | "v2") {
+            let tag = if arch.f0 { "f0" } else { "nof0" };
+            let dir = templates.join(format!("{}-{}k-{tag}", arch.version, arch.sample_rate / 1000));
+            if dir.join("template.json").is_file() {
+                let t = Self::read(&dir)?;
+                if t.graph_key == key {
+                    t.check(arch)?;
+                    return Ok(t);
+                }
+            }
+        }
         let entries = std::fs::read_dir(templates).with_context(|| format!("reading the templates folder {}", templates.display()))?;
         let mut seen = 0;
         for entry in entries {
@@ -258,6 +324,18 @@ mod tests {
         assert_eq!(conv, [1.1992188, 1.5996094, 0.0, -0.5]);
         assert_eq!(f32::from_le_bytes(bytes[64..68].try_into().unwrap()), -0.25);
         assert!(bytes[8..64].iter().chain(&bytes[68..]).all(|&b| b == 0));
+    }
+
+    #[test]
+    fn parallel_copy_preserves_sparse_offsets_and_rejects_overruns() {
+        let mut layout = ModelLayout::parse(&serde_json::from_str(LAYOUT).unwrap()).unwrap();
+        layout.size = 5 * 1024 * 1024;
+        layout.slots[1].offset = layout.size - 4;
+        let data = layout.fill(&checkpoint()).unwrap();
+        assert_eq!(&data[layout.size - 4..], &(-0.25f32).to_le_bytes());
+        assert!(data[8..layout.size - 4].iter().all(|&b| b == 0));
+        layout.slots[1].offset = layout.size - 1;
+        assert!(layout.fill(&checkpoint()).is_err());
     }
 
     #[test]

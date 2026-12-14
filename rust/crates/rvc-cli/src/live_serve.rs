@@ -13,9 +13,9 @@
 //!
 //! and events as JSON lines on stdout: `devices`, `state` (loading with a `stage` / running /
 //! stopped, maybe with an `error`), `meter` (once per block), `tuned` and `notice`. Logs go to
-//! stderr. The last voice stays loaded between starts. Pitch is RMVPE; noise reduction is not
-//! there yet (the switches are answered with a notice).
-
+//! stderr. The last voice stays loaded between starts. Pitch is RMVPE.
+#[path = "routing.rs"]
+mod routing;
 use crate::live::voices;
 use anyhow::{Context, Result, bail};
 use rvc_engine::{Device, Engine, engine};
@@ -38,7 +38,6 @@ use std::{
 };
 
 const HOST_API: &str = "Windows WASAPI";
-const NO_DENOISE: &str = "Rust 引擎还没有降噪，降噪开关暂时不起作用。";
 /// Blocks after which the measured delay replaces the estimate shown at start.
 const SETTLE_BLOCKS: u64 = 8;
 
@@ -115,6 +114,7 @@ fn friendly(error: &anyhow::Error) -> String {
 /// Changes waiting for the converting thread, applied before its next block.
 #[derive(Default)]
 struct Pending {
+    route: Value,
     key: Option<f64>,
     index_rate: Option<f64>,
     rms: Option<f64>,
@@ -282,9 +282,7 @@ impl Server {
         if !note.is_empty() {
             notes.push(std::mem::take(&mut note));
         }
-        if [live.get("inputDenoise"), live.get("outputDenoise")].iter().any(|v| v.and_then(Value::as_bool) == Some(true)) {
-            notes.push(NO_DENOISE.to_owned());
-        }
+
         eprintln!(
             "[实时变声] 音色 {} · 索引 {} · {}",
             voice.display(),
@@ -309,7 +307,7 @@ impl Server {
 
         state("loading", json!({ "stage": "打开声卡" }));
         let stop = Arc::new(AtomicBool::new(false));
-        let pending = Arc::new(Mutex::new(Pending { bypass: Some(bypass), ..Pending::default() }));
+        let pending = Arc::new(Mutex::new(Pending { route: live.clone(), bypass: Some(bypass), ..Pending::default() }));
         let latency_ms = Arc::new(Mutex::new(0.0));
         let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<()>>();
         let index_name = loaded.index.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
@@ -342,6 +340,9 @@ impl Server {
     fn update(&mut self, request: &Value) {
         let Some(running) = &self.running else { return };
         if let Ok(mut pending) = running.pending.lock() {
+            for key in ["inputDenoise","outputDenoise","send","monitor","monitorVolume","record"]{
+                if let Some(v)=request.get(key){pending.route[key]=v.clone();}
+            }
             if let Some(key) = number(request.get("pitch")) {
                 pending.key = Some(key);
             }
@@ -358,9 +359,7 @@ impl Server {
                 pending.bypass = Some(bypass);
             }
         }
-        if [request.get("inputDenoise"), request.get("outputDenoise")].iter().any(|v| v.and_then(Value::as_bool) == Some(true)) {
-            send("notice", json!({ "text": NO_DENOISE }));
-        }
+
         let latency = running.latency_ms.lock().map_or(0.0, |l| *l);
         send("tuned", json!({ "latencyMs": latency.round(), "method": "rmvpe" }));
     }
@@ -425,15 +424,19 @@ fn stream_thread(
     let mut blocks = 0u64;
     let mut settled = false;
     let started = Instant::now();
-    let result = stream::run_tuned(
+    let mut route=routing::Router::new(devices.sample_rate());
+    let result = stream::run_routed(
         &mut processor,
         &devices,
         &stream::Options::default(),
         &stop,
-        |processor| {
-            if let Ok(mut pending) = pending.lock() {
+        |processor,input| {
+            let updates=if let Ok(mut pending)=pending.lock(){
                 pending.apply(processor);
-            }
+                pending.route.take()
+            }else{Value::Null};
+            if !updates.is_null(){route.update(&updates,&devices);}
+            route.process(processor,input)
         },
         |meter: &Meter| {
             blocks += 1;
@@ -453,6 +456,7 @@ fn stream_thread(
             }
         },
     );
+    route.finish();
     eprintln!("[实时变声] 停止，{blocks} 块，{:.0} 秒", started.elapsed().as_secs_f64());
     match result {
         Ok(()) => {} // stopped on request: the caller says so
@@ -481,6 +485,7 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<()> {
             }
         };
         let outcome = match text(request.get("action")) {
+            "shutdown" => break,
             "devices" => server.devices(),
             "start" => server.start(&request),
             "update" => {

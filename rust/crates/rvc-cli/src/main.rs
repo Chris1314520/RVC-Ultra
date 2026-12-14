@@ -7,6 +7,7 @@
 //! rvc live-serve ... the workbench's 实时变声 page, JSON lines on stdin/stdout (see `live_serve.rs`)
 
 mod analyze;
+mod build_index;
 mod convert;
 mod export;
 mod live;
