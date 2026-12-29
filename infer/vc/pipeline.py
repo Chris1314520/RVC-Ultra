@@ -146,9 +146,21 @@ class Pipeline(object):
                 threshold=0.006,
             ).squeeze().detach().cpu().numpy()
 
+        uv_mode = os.environ.get(
+            "RVC_UV_MODE",
+            "classic" if os.environ.get("RVC_ULTRA", "1") != "0" else "off",
+        ).lower()
         try:
             uv = f0 == 0
-            f0[uv] = np.interp(np.where(uv)[0], np.where(~uv)[0], f0[~uv])
+            if uv_mode == "off":
+                f0[uv] = np.interp(np.where(uv)[0], np.where(~uv)[0], f0[~uv])
+            elif len(f0) >= 3:
+                # Bridge only isolated 1-frame (10 ms) voiced dropouts; keep real unvoiced (>= 20 ms)
+                # at 0 Hz so SineGen stays silent on unvoiced consonants and `protect` remains active.
+                dip = uv & np.concatenate(([False], ~uv[:-1])) & np.concatenate((~uv[1:], [False]))
+                if dip.any():
+                    idx = np.where(dip)[0]
+                    f0[idx] = 0.5 * (f0[idx - 1] + f0[idx + 1])
         except Exception:
             traceback.print_exc()
         f0 *= pow(2, f0_up_key / 12)

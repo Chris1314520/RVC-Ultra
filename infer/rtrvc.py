@@ -1,3 +1,4 @@
+import os
 import traceback
 from time import time as ttime
 import faiss
@@ -66,6 +67,7 @@ class RVC:
         index_rate,
         config,
         last_rvc=None,
+        protect=0.33,
     ) :
         """
         初始化
@@ -89,6 +91,7 @@ class RVC:
             self.pth_path = pth_path
             self.index_path = index_path
             self.index_rate = index_rate
+            self.protect = float(protect)
             self.cache_pitch = torch.zeros(
                 1024, device=self.device, dtype=torch.long
             )
@@ -146,6 +149,27 @@ class RVC:
             printt(i18n("已启用索引检索"))
         self.index_rate = new_index_rate
 
+    def change_protect(self, new_protect):
+        self.protect = float(new_protect)
+
+    def _finish_f0(self, f0, f0_up_key):
+        uv = f0 == 0
+        uv_mode = os.environ.get(
+            "RVC_UV_MODE",
+            "classic" if os.environ.get("RVC_ULTRA", "1") != "0" else "off",
+        ).lower()
+        if uv_mode == "off":
+            if np.any(~uv):
+                f0[uv] = np.interp(np.where(uv)[0], np.where(~uv)[0], f0[~uv])
+        elif len(f0) >= 3:
+            # Bridge only isolated 1-frame (10 ms) voiced dropouts; keep real unvoiced (>= 20 ms) at 0 Hz.
+            dip = uv & np.concatenate(([False], ~uv[:-1])) & np.concatenate((~uv[1:], [False]))
+            if dip.any():
+                idx = np.where(dip)[0]
+                f0[idx] = 0.5 * (f0[idx - 1] + f0[idx + 1])
+        f0 *= pow(2, f0_up_key / 12)
+        return self.get_f0_post(f0)
+
     def get_f0_post(self, f0):
         if not torch.is_tensor(f0):
             f0 = torch.from_numpy(f0)
@@ -182,11 +206,7 @@ class RVC:
         if len(f0) < p_len:
             f0 = np.pad(f0, (0, p_len - len(f0)))
         f0 = f0[:p_len]
-        uv = f0 == 0
-        if np.any(~uv):
-            f0[uv] = np.interp(np.where(uv)[0], np.where(~uv)[0], f0[~uv])
-        f0 *= pow(2, f0_up_key / 12)
-        return self.get_f0_post(f0)
+        return self._finish_f0(f0, f0_up_key)
 
     def get_f0_rmvpe(self, x, f0_up_key):
         if hasattr(self, "model_rmvpe") == False:
@@ -199,11 +219,7 @@ class RVC:
                 device=self.device,
             )
         f0 = self.model_rmvpe.infer_from_audio(x, thred=0.03)
-        uv = f0 == 0
-        if np.any(~uv):
-            f0[uv] = np.interp(np.where(uv)[0], np.where(~uv)[0], f0[~uv])
-        f0 *= pow(2, f0_up_key / 12)
-        return self.get_f0_post(f0)
+        return self._finish_f0(f0, f0_up_key)
 
     def get_f0_fcpe(self, x, f0_up_key):
         if hasattr(self, "model_fcpe") == False:
@@ -217,11 +233,7 @@ class RVC:
             decoder_mode="local_argmax",
             threshold=0.006,
         ).squeeze().detach().cpu().numpy()
-        uv = f0 == 0
-        if np.any(~uv):
-            f0[uv] = np.interp(np.where(uv)[0], np.where(~uv)[0], f0[~uv])
-        f0 *= pow(2, f0_up_key / 12)
-        return self.get_f0_post(f0)
+        return self._finish_f0(f0, f0_up_key)
 
     def infer(
         self,
@@ -247,6 +259,8 @@ class RVC:
                 padding_mask=padding_mask,
             )
             feats = torch.cat((feats, feats[:, -1:, :]), 1)
+        use_protect = self.if_f0 == 1 and getattr(self, "protect", 0.5) < 0.5
+        feats0 = feats.clone() if use_protect else None
         t2 = ttime()
         try:
             if hasattr(self, "index") and self.index_rate != 0:
@@ -296,6 +310,20 @@ class RVC:
         t4 = ttime()
         feats = F.interpolate(feats.permute(0, 2, 1), scale_factor=2).permute(0, 2, 1)
         feats = feats[:, :p_len, :]
+        if use_protect and feats0 is not None:
+            feats0 = F.interpolate(feats0.permute(0, 2, 1), scale_factor=2).permute(0, 2, 1)
+            feats0 = feats0[:, :p_len, :]
+            uv_mode = os.environ.get(
+                "RVC_UV_MODE",
+                "classic" if os.environ.get("RVC_ULTRA", "1") != "0" else "off",
+            ).lower()
+            if uv_mode != "off":
+                pitchff = torch.where(
+                    cache_pitchf < 1,
+                    torch.full_like(cache_pitchf, self.protect),
+                    torch.ones_like(cache_pitchf),
+                ).unsqueeze(-1)
+                feats = (feats * pitchff + feats0 * (1 - pitchff)).to(feats0.dtype)
         p_len_tensor = torch.LongTensor([p_len]).to(self.device)
         sid = torch.LongTensor([0]).to(self.device)
         skip_head_value = int(skip_head)
